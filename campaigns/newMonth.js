@@ -1,3 +1,4 @@
+const path = require('path');
 // Dynamic date logic
 const now = new Date();
 const monthName = new Intl.DateTimeFormat('en-US', { month: 'long' }).format(now);
