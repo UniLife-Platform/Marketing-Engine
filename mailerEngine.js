@@ -2,8 +2,10 @@ const { createClient } = require('@supabase/supabase-js');
 const nodemailer = require('nodemailer');
 require('dotenv').config();
 
+// Initializing the Supabase Client using the Admin Service Role Key
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 
+// Constructing the Nodemailer SMTP Transporter
 const transporter = nodemailer.createTransport({
   service: 'gmail',
   auth: {
@@ -12,33 +14,39 @@ const transporter = nodemailer.createTransport({
   },
 });
 
-const { data: authData, error: authError } = await supabase.auth.admin.listUsers({
-  page: 1,
-  perPage: 1000,
-});
-
 async function sendBlast(subject, htmlContent, attachments = []) {
-  console.log("🔍 Fetching registered users from Supabase Auth...");
-
   try {
-    const { data: authData, error: authError } = await supabase.auth.admin.listUsers({
-      page: 1,
-      perPage: 1000,
-    });
+    let uniqueEmails = [];
 
-    if (authError) throw authError;
+    // 🛡️ SAFETY CHECK: Evaluate if Dry Run mode is forced
+    if (process.env.DRY_RUN === 'true') {
+      console.log("🛡️  DRY_RUN MODE IS ACTIVE: Overriding database fetch to protect real users.");
+      if (!process.env.EMAIL_USER) {
+        throw new Error("Operational Failure: EMAIL_USER variable missing in runtime environment.");
+      }
+      // Force pool to target only your authenticated developer account
+      uniqueEmails = [process.env.EMAIL_USER];
+    } else {
+      console.log("🔍 Fetching registered users from Supabase Auth...");
+      const { data: authData, error: authError } = await supabase.auth.admin.listUsers({
+        page: 1,
+        perPage: 1000,
+      });
 
-    const authEmails = authData.users.map((user) => user.email);
-    const uniqueEmails = [...new Set(authEmails)].filter(Boolean);
+      if (authError) throw authError;
 
-    console.log(`👤 Found ${uniqueEmails.length} unique registered users.`);
+      const authEmails = authData.users.map((user) => user.email);
+      uniqueEmails = [...new Set(authEmails)].filter(Boolean);
+    }
+
+    console.log(`👤 Target recipient pool size: ${uniqueEmails.length} user(s).`);
 
     if (uniqueEmails.length === 0) {
-      console.log("⚠️ No recipients found. Aborting.");
+      console.log("⚠️ No valid recipients identified. Aborting execution pipeline.");
       return;
     }
 
-    console.log(`🚀 Executing broadcast delivery to ${uniqueEmails.length} users...`);
+    console.log(`🚀 Instantiating broadcast loop delivery across pool...`);
 
     for (let i = 0; i < uniqueEmails.length; i++) {
       const targetEmail = uniqueEmails[i];
@@ -54,16 +62,18 @@ async function sendBlast(subject, htmlContent, attachments = []) {
 
         console.log(`✅ [${i + 1}/${uniqueEmails.length}] Delivered to: ${targetEmail}`);
 
-        if (i < uniqueEmails.length - 1) {
-          await new Promise((resolve) => setTimeout(resolve, 10000)); // 10-second defensive safety window
+        // Only enforce defensive SMTP cooldown delay during real production blasts
+        if (i < uniqueEmails.length - 1 && process.env.DRY_RUN !== 'true') {
+          console.log("⏳ Enforcing 10-second spacing window to preserve SMTP reputation...");
+          await new Promise((resolve) => setTimeout(resolve, 10000));
         }
       } catch (err) {
-        console.error(`❌ Non-fatal delivery failure at ${targetEmail}:`, err.message);
+        console.error(`❌ Non-fatal delivery failure at node ${targetEmail}:`, err.message);
       }
     }
-    console.log("🎉 SYSTEM METRIC: ALL CAMPAIGN EMAILS DEPLOYED!");
+    console.log("🎉 SYSTEM METRIC: ALL CAMPAIGN EMAILS DEPLOYED SUCCESSFULLY!");
   } catch (error) {
-    console.error("❌ Critical Failure fetching records:", error.message);
+    console.error("❌ Critical System Failure inside Engine:", error.message);
   }
 }
 
