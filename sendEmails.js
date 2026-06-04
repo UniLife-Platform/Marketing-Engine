@@ -185,7 +185,7 @@ async function sendLaunchEmails() {
     console.log(`🚀 Starting UniLife Exam Prep email blast to ${uniqueEmails.length} students...`);
 
     // Send the emails
-    for (let i = 171; i < uniqueEmails.length; i++) {
+    for (let i = 0; i < uniqueEmails.length; i++) {
       const targetEmail = uniqueEmails[i];
 
       try {
