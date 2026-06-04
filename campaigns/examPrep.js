@@ -1,3 +1,5 @@
+const path = require('path');
+
 const subject = "Crush your exams with UniLife 📚";
 
 const html = `
@@ -129,13 +131,13 @@ const html = `
 // Explicit layout inline mapping matching the image files placed in your root
 const attachments = [
   {
-    filename: 'image_5be7fd.jpg',
-    path: './image_5be7fd.jpg',
+    filename: 'study.jpeg',
+    path: path.join(__dirname, '../assets/study.jpeg'),
     cid: 'studyhub'
   },
   {
-    filename: 'image_5be821.png',
-    path: './image_5be821.png',
+    filename: 'library.jpg',
+    path: path.join(__dirname, '../assets/library.jpg'),
     cid: 'library'
   }
 ];
