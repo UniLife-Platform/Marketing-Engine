@@ -1,0 +1,48 @@
+name: Deploy Automated UniLife Campaigns
+
+on:
+  schedule:
+    # 7:00 AM UTC = 8:00 AM WAT. Fires automatically on the 1st of every month.
+    - cron: '0 7 1 * *'
+  
+  workflow_dispatch:
+    # This adds a text input field in your GitHub UI when you run it manually!
+    inputs:
+      campaign:
+        description: 'Enter the campaign file name to run (e.g., examPrep, christmas)'
+        required: true
+        default: 'newMonth'
+
+jobs:
+  execute-delivery:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Source Assets
+        uses: actions/checkout@v4
+
+      - name: Initialize Node Environment
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Resolve Project Dependencies
+        run: npm install
+
+      - name: Determine and Trigger Target Campaign
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          EMAIL_USER: ${{ secrets.EMAIL_USER }}
+          EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
+        run: |
+          # Default to newMonth for the automated monthly cron job
+          CAMPAIGN="newMonth"
+          
+          # If a human clicked "Run workflow" manually, use the input they provided instead
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            CAMPAIGN="${{ github.event.inputs.campaign }}"
+          fi
+          
+          echo "🚀 Executing deployment for target campaign: $CAMPAIGN"
+          node trigger.js $CAMPAIGN
