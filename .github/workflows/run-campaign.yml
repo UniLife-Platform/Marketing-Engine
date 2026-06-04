@@ -2,16 +2,19 @@ name: Deploy Automated UniLife Campaigns
 
 on:
   schedule:
-    # 7:00 AM UTC = 8:00 AM WAT. Fires automatically on the 1st of every month.
+    # Schedule 1: 7:00 AM UTC (8:00 AM Lagos Time) on the 1st of every month
     - cron: '0 7 1 * *'
+    
+    # Schedule 2: 7:00 AM UTC (8:00 AM Lagos Time) on the 25th of December
+    - cron: '0 7 25 12 *'
   
+  # Keeping this here just in case you ever want to force-send something manually
   workflow_dispatch:
-    # This adds a text input field in your GitHub UI when you run it manually!
     inputs:
       campaign:
-        description: 'Enter the campaign file name to run (e.g., examPrep, christmas)'
-        required: true
-        default: 'newMonth'
+        description: 'Manual campaign override (leave blank for auto-date routing)'
+        required: false
+        default: ''
 
 jobs:
   execute-delivery:
@@ -29,20 +32,33 @@ jobs:
       - name: Resolve Project Dependencies
         run: npm install
 
-      - name: Determine and Trigger Target Campaign
+      - name: Route and Trigger Campaign
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           EMAIL_USER: ${{ secrets.EMAIL_USER }}
           EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
         run: |
-          # Default to newMonth for the automated monthly cron job
-          CAMPAIGN="newMonth"
-          
-          # If a human clicked "Run workflow" manually, use the input they provided instead
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          # 1. Check if a human triggered this manually with a specific campaign name
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.campaign }}" ]; then
             CAMPAIGN="${{ github.event.inputs.campaign }}"
+          
+          # 2. If it's an automated cron schedule, evaluate the current calendar date
+          else
+            # Get zero-padded day (01-31) and month (01-12) from the system clock
+            DAY=$(date +%d)
+            MONTH=$(date +%m)
+            
+            if [ "$DAY" = "25" ] && [ "$MONTH" = "12" ]; then
+              CAMPAIGN="christmas"
+            elif [ "$DAY" = "01" ]; then
+              CAMPAIGN="newMonth"
+            else
+              # Safety fallback fallback just in case
+              echo "⚠️ Custom trigger date detected (Day: $DAY, Month: $MONTH). Defaulting to newMonth."
+              CAMPAIGN="newMonth"
+            fi
           fi
           
-          echo "🚀 Executing deployment for target campaign: $CAMPAIGN"
+          echo "🚀 Dynamic Router selected campaign: $CAMPAIGN"
           node trigger.js $CAMPAIGN
