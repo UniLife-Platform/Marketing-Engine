@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Platform Update – UniLife</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,ital,wght@9..144,0,300;9..144,0,700;9..144,1,600;9..144,1,800&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap');
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  body{background:#0E0E12;font-family:'Manrope',Arial,sans-serif;color:#F0EEF8;-webkit-font-smoothing:antialiased}
+  .wrapper{max-width:620px;margin:0 auto;background:#0E0E12}
+  .hero{position:relative;background:linear-gradient(160deg,#080810 0%,#0D0D1F 45%,#111130 100%);padding:56px 48px 0;text-align:center;overflow:hidden}
+  .hero-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(99,88,220,0.07) 1px,transparent 1px),linear-gradient(90deg,rgba(99,88,220,0.07) 1px,transparent 1px);background-size:32px 32px;pointer-events:none}
+  .hero-glow{position:absolute;top:-100px;left:50%;transform:translateX(-50%);width:500px;height:300px;background:radial-gradient(ellipse,rgba(99,88,220,0.22),transparent 70%);pointer-events:none}
+  .hero-glow-gold{position:absolute;bottom:0;right:-60px;width:280px;height:280px;background:radial-gradient(circle,rgba(232,199,122,0.09),transparent 65%);pointer-events:none}
+  .logo-img{width:72px;height:72px;border-radius:18px;display:block;margin:0 auto 16px;box-shadow:0 0 0 1.5px rgba(99,88,220,0.6),0 0 0 4px rgba(99,88,220,0.15),0 12px 30px rgba(0,0,0,0.4)}
+  .brand-name{font-size:13px;font-weight:800;letter-spacing:5px;text-transform:uppercase;color:#F0EEF8;margin-bottom:6px}
+  .brand-tag{font-size:11px;font-weight:600;letter-spacing:3px;text-transform:uppercase;color:rgba(99,88,220,0.85);margin-bottom:48px}
+  .version-pill{display:inline-flex;align-items:center;gap:8px;background:rgba(99,88,220,0.15);border:1px solid rgba(99,88,220,0.45);border-radius:30px;padding:8px 20px;font-size:12px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:#A89AF5;margin-bottom:28px}
+  .version-dot{width:7px;height:7px;border-radius:50%;background:#6358DC}
+  .hero-headline{font-family:'Fraunces','Georgia',serif;font-size:70px;font-weight:300;color:#F0EEF8;line-height:0.95;letter-spacing:-2px;margin-bottom:4px}
+  .hero-headline em{font-style:italic;font-weight:800;background:linear-gradient(135deg,#A89AF5 0%,#6358DC 50%,#E8C77A 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+  .hero-sub{font-family:'Fraunces',serif;font-style:italic;font-size:20px;color:rgba(240,238,248,0.6);margin:20px 0 0;letter-spacing:0.5px}
+  .code-strip{background:#080810;border-top:1px solid rgba(99,88,220,0.2);border-bottom:1px solid rgba(99,88,220,0.2);padding:22px 48px;display:flex;align-items:center;gap:16px;overflow:hidden}
+  .code-tag{font-family:'JetBrains Mono','Courier New',monospace;font-size:13px;color:#6358DC;white-space:nowrap}
+  .code-tag .kw{color:#A89AF5}.code-tag .str{color:#E8C77A}.code-tag .fn{color:#7ECBA1}
+  .version-badge{margin-left:auto;background:rgba(99,88,220,0.12);border:1px solid rgba(99,88,220,0.35);border-radius:6px;padding:6px 16px;font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:600;color:#A89AF5;white-space:nowrap}
+  .section{padding:52px 48px;background:#111118}
+  .section-alt{padding:52px 48px;background:#0E0E14}
+  .eyebrow{font-size:11px;font-weight:800;letter-spacing:4px;text-transform:uppercase;color:#6358DC;margin-bottom:14px}
+  .headline{font-family:'Fraunces',serif;font-size:38px;font-weight:700;color:#F0EEF8;line-height:1.15;margin-bottom:16px}
+  .body-text{font-size:16px;font-weight:500;line-height:1.8;color:#9A97B0;margin-bottom:28px}
+  .body-text b{color:#F0EEF8;font-weight:700}
+  .cta-wrap{text-align:center;margin:12px 0}
+  .cta-btn{display:inline-block;background:linear-gradient(135deg,#5248C4,#6358DC);color:#ffffff!important;font-size:14px;font-weight:800;letter-spacing:2px;text-transform:uppercase;text-decoration:none;padding:18px 52px;border-radius:4px;border:1px solid rgba(168,154,245,0.3)}
+  .cta-ghost{display:inline-block;background:transparent;color:#A89AF5!important;font-size:14px;font-weight:800;letter-spacing:2px;text-transform:uppercase;text-decoration:none;padding:16px 52px;border-radius:4px;border:1.5px solid rgba(99,88,220,0.5)}
+  .cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:36px}
+  .card{background:#0D0D1A;border:1px solid rgba(99,88,220,0.2);border-radius:12px;padding:24px 20px;border-top:2px solid #6358DC}
+  .card .icon{font-size:28px;margin-bottom:10px;display:block}
+  .card .ctitle{font-size:13px;font-weight:800;color:#F0EEF8;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px}
+  .card .cdesc{font-size:13px;color:#6E6A87;line-height:1.6;font-weight:500}
+  .card .badge-new{display:inline-block;margin-top:10px;background:rgba(99,88,220,0.15);border:1px solid rgba(99,88,220,0.35);border-radius:4px;padding:3px 8px;font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#A89AF5}
+  .card .badge-improved{display:inline-block;margin-top:10px;background:rgba(126,203,161,0.1);border:1px solid rgba(126,203,161,0.3);border-radius:4px;padding:3px 8px;font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#7ECBA1}
+  .changelog{list-style:none;margin-bottom:36px}
+  .changelog li{display:flex;align-items:flex-start;gap:14px;padding:18px 0;border-bottom:1px solid rgba(99,88,220,0.1);font-size:15px}
+  .changelog li:last-child{border-bottom:none}
+  .log-dot{flex-shrink:0;width:8px;height:8px;border-radius:50%;margin-top:6px}
+  .log-dot.new{background:#6358DC;box-shadow:0 0 6px rgba(99,88,220,0.6)}
+  .log-dot.fix{background:#7ECBA1}
+  .log-dot.improved{background:#E8C77A}
+  .log-text{color:#9A97B0;line-height:1.6;font-weight:500}
+  .log-text b{color:#F0EEF8;font-weight:700}
+  .log-label{flex-shrink:0;margin-left:auto;font-size:10px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;padding:3px 8px;border-radius:4px}
+  .log-label.new{background:rgba(99,88,220,0.15);color:#A89AF5;border:1px solid rgba(99,88,220,0.3)}
+  .log-label.fix{background:rgba(126,203,161,0.1);color:#7ECBA1;border:1px solid rgba(126,203,161,0.25)}
+  .log-label.improved{background:rgba(232,199,122,0.1);color:#E8C77A;border:1px solid rgba(232,199,122,0.25)}
+  .quote-section{background:linear-gradient(155deg,#0A0A18,#0F0F25,#0D0D20);border-top:1px solid rgba(99,88,220,0.2);border-bottom:1px solid rgba(99,88,220,0.2);padding:64px 48px;text-align:center}
+  .qmark{font-family:'Fraunces',serif;font-size:90px;color:#6358DC;line-height:0.5;display:block;margin-bottom:30px;opacity:0.4}
+  .qtext{font-family:'Fraunces',serif;font-style:italic;font-size:28px;font-weight:300;color:#F0EEF8;line-height:1.55;margin-bottom:22px}
+  .qtext em{color:#A89AF5;font-weight:700}
+  .qattr{font-size:11px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:rgba(168,154,245,0.5)}
+  .closing{background:#0E0E14;padding:56px 48px;text-align:center;border-top:2px solid #6358DC}
+  .closing-headline{font-family:'Fraunces',serif;font-size:32px;font-weight:700;color:#F0EEF8;margin-bottom:14px;line-height:1.3}
+  .closing-headline em{font-style:italic;color:#A89AF5}
+  .closing-body{font-size:16px;font-weight:500;color:#9A97B0;line-height:1.75;margin-bottom:32px}
+  .closing-body b{color:#F0EEF8}
+  .footer{background:#080810;padding:44px 48px 36px;text-align:center}
+  .footer-logo{width:48px;height:48px;border-radius:13px;display:block;margin:0 auto 14px}
+  .footer-brand{color:#F0EEF8;font-size:13px;font-weight:800;letter-spacing:5px;text-transform:uppercase;margin-bottom:20px}
+  .footer-links{margin-bottom:24px}
+  .footer-links a{color:rgba(168,154,245,0.75);text-decoration:none;font-size:12px;font-weight:600;letter-spacing:1px;margin:0 14px}
+  .footer-rule{width:40px;height:1px;background:rgba(99,88,220,0.25);margin:24px auto}
+  .footer-legal{color:rgba(240,238,248,0.25);font-size:11px;line-height:1.8}
+  .footer-legal a{color:rgba(240,238,248,0.35);text-decoration:underline}
+  .footer-unsub{margin-top:12px}
+  .footer-unsub a{color:rgba(168,154,245,0.35);font-size:11px;font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrapper">
+  <div class="hero">
+    <div class="hero-grid"></div>
+    <div class="hero-glow"></div>
+    <div class="hero-glow-gold"></div>
+    <img class="logo-img" src="https://i.ibb.co/23fCLNF6/Uni-Life.png" alt="UniLife" />
+    <div class="brand-name">UniLife</div>
+    <div class="brand-tag">Your Campus. Connected.</div>
+    <div class="version-pill"><span class="version-dot"></span> Platform Update</div>
+    <div class="hero-headline">We've been<br><em>building.</em></div>
+    <div class="hero-sub">— and it's ready for you —</div>
+    <div style="height:52px"></div>
+  </div>
+
+  <div class="section">
+    <div class="eyebrow">What's new</div>
+    <div class="headline">Faster. Smarter.<br>More connected.</div>
+    <div class="body-text">
+      We've been listening. From bug reports to feature requests dropped in the group chats — <b>every piece of feedback went into this update.</b>
+      <br><br>
+      This is the biggest release since we launched. New features, major performance improvements, and a UI that feels a lot more like <b>yours.</b>
+    </div>
+    <div class="cta-wrap">
+      <a href="https://www.unilife.com.ng" class="cta-btn">See What's New</a>
+    </div>
+  </div>
+
+  <div class="section-alt">
+    <div class="eyebrow">Highlights</div>
+    <div class="headline">The big ones.</div>
+    <div class="body-text">Here's what dropped in v1.0.1</div>
+    <div class="cards">
+      <div class="card">
+        <span class="icon">🤖</span>
+        <div class="ctitle">AI Study Assistant</div>
+        <div class="cdesc">Ask it anything about your course. It pulls from your uploaded notes and past questions.</div>
+        <span class="badge-new">New</span>
+      </div>
+      <div class="card">
+        <span class="icon">⚡</span>
+        <div class="ctitle">Faster Feed</div>
+        <div class="cdesc">The campus feed now loads 3× faster. No more waiting to see what's happening.</div>
+        <span class="badge-improved">Improved</span>
+      </div>
+      <div class="card">
+        <span class="icon">🔔</span>
+        <div class="ctitle">Smart Alerts</div>
+        <div class="cdesc">Alerts now group by priority. Exam schedules, result releases — the important stuff first.</div>
+        <span class="badge-improved">Improved</span>
+      </div>
+      <div class="card">
+        <span class="icon">🛒</span>
+        <div class="ctitle">Marketplace v2</div>
+        <div class="cdesc">New filters, seller ratings, and a saved items list. Buying and selling just got cleaner.</div>
+        <span class="badge-new">New</span>
+      </div>
+      <div class="card">
+        <span class="icon">🏆</span>
+        <div class="ctitle">SP Leaderboards</div>
+        <div class="cdesc">Weekly resets, streak bonuses, and department-level boards. Compete harder.</div>
+        <span class="badge-improved">Improved</span>
+      </div>
+      <div class="card">
+        <span class="icon">🌙</span>
+        <div class="ctitle">Dark Mode</div>
+        <div class="cdesc">Full dark mode across every screen. Finally — for the late-night study sessions.</div>
+        <span class="badge-new">New</span>
+      </div>
+    </div>
+    <div class="cta-wrap">
+      <a href="https://www.unilife.com.ng" class="cta-ghost">View Full Release Notes</a>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="eyebrow">Changelog</div>
+    <div class="headline">Everything that shipped.</div>
+    <ul class="changelog">
+      <li><span class="log-dot new"></span><span class="log-text"><b>AI Study Assistant</b> — upload your notes, get instant answers and summaries</span><span class="log-label new">New</span></li>
+      <li><span class="log-dot new"></span><span class="log-text"><b>Dark Mode</b> — system-aware, toggleable from profile settings</span><span class="log-label new">New</span></li>
+      <li><span class="log-dot new"></span><span class="log-text"><b>Marketplace v2</b> — seller ratings, saved items, category filters</span><span class="log-label new">New</span></li>
+      <li><span class="log-dot improved"></span><span class="log-text"><b>Feed performance</b> — 3× faster load time on slow connections</span><span class="log-label improved">Improved</span></li>
+      <li><span class="log-dot improved"></span><span class="log-text"><b>Push notifications</b> — grouped by priority, no more notification spam</span><span class="log-label improved">Improved</span></li>
+      <li><span class="log-dot improved"></span><span class="log-text"><b>SP Leaderboards</b> — weekly resets, streak bonuses, department boards</span><span class="log-label improved">Improved</span></li>
+      <li><span class="log-dot fix"></span><span class="log-text"><b>Group chat</b> — fixed message duplication on slow networks</span><span class="log-label fix">Fix</span></li>
+      <li><span class="log-dot fix"></span><span class="log-text"><b>Study Library</b> — PDF viewer no longer crashes on large files</span><span class="log-label fix">Fix</span></li>
+      <li><span class="log-dot fix"></span><span class="log-text"><b>Profile photos</b> — upload failure on certain Android devices resolved</span><span class="log-label fix">Fix</span></li>
+    </ul>
+  </div>
+
+  <div class="quote-section">
+    <span class="qmark">"</span>
+    <div class="qtext">We don't ship features.<br>We ship <em>experiences</em> built for students.</div>
+    <div class="qattr">— UniLife Engineering Team</div>
+  </div>
+
+  <div class="closing">
+    <div class="closing-headline">Update the app.<br><em>Feel the difference.</em></div>
+    <div class="closing-body">
+      v1.0.1 is live on the App Store and Google Play right now.<br>
+      If auto-update is on, <b>you already have it.</b>
+    </div>
+    <a href="https://www.harrisonking.com.ng/apps/unilife" class="cta-btn">Download Update</a>
+  </div>
+
+  <div class="footer">
+    <img class="footer-logo" src="https://i.ibb.co/23fCLNF6/Uni-Life.png" alt="UniLife" />
+    <div class="footer-brand">UniLife</div>
+    <div class="footer-links">
+      <a href="https://www.unilife.com.ng">Website</a>
+    </div>
+    <div class="footer-rule"></div>
+    <div class="footer-legal">
+      You received this because you're a registered UniLife user.<br>
+      UniLife &middot; Nigeria &middot; <a href="#">Privacy Policy</a> &middot; <a href="#">Terms</a>
+    </div>
+    <div class="footer-unsub"><a href="#">Unsubscribe</a></div>
+  </div>
+</div>
+</body>
+</html>

@@ -1,6 +1,5 @@
 const { sendBlast } = require('./mailerEngine');
 
-const campaignName = process.argv[2];
 const campaignName = process.argv[2] ? process.argv[2].trim() : null;
 
 if (!campaignName) {
