@@ -8,9 +8,12 @@ if (!campaignName) {
 }
 
 try {
-  const { subject, html, attachments } = require(`./campaigns/${campaignName}`);
+  // Added 'text' to the destructuring
+  const { subject, html, text, attachments } = require(`./campaigns/${campaignName}`);
   console.log(`📡 Instantiating Campaign Object: [${campaignName}]`);
-  sendBlast(subject, html, attachments || []);
+  
+  // Passing 'text' to the engine, with a fallback just in case
+  sendBlast(subject, html, text || '', attachments || []);
 } catch (error) {
   console.error(`❌ Critical error loading campaign source file at [campaigns/${campaignName}.js]:`, error.message);
   process.exit(1);

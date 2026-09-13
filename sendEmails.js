@@ -2,8 +2,16 @@ require("@dotenvx/dotenvx").config();
 const nodemailer = require("nodemailer");
 const { createClient } = require("@supabase/supabase-js");
 const { prompt } = require("enquirer");
-const fs = require("fs");
-const path = require("path");
+const {
+  getAvailableTemplates,
+  loadTemplate,
+  filenameToLabel,
+  filenameToSubject,
+  getUsersForAudience,
+  personalize,
+  htmlToText,
+  getLogoAttachment,
+} = require("./emailUtils");
 
 // ==========================================
 // INITIALIZE SUPABASE & NODEMAILER
@@ -27,80 +35,43 @@ const transporter = nodemailer.createTransport({
 });
 
 // ==========================================
-// SCAN /emails FOLDER DYNAMICALLY
-// ==========================================
-const EMAILS_DIR = path.join(__dirname, "emails");
-
-function getAvailableTemplates() {
-  if (!fs.existsSync(EMAILS_DIR)) {
-    console.error(`\n❌ Could not find an /emails folder at: ${EMAILS_DIR}`);
-    console.error(`   Create it and drop your .html files inside.\n`);
-    process.exit(1);
-  }
-
-  const files = fs
-    .readdirSync(EMAILS_DIR)
-    .filter((f) => f.endsWith(".html"));
-
-  if (files.length === 0) {
-    console.error(`\n❌ No .html files found in ${EMAILS_DIR}\n`);
-    process.exit(1);
-  }
-
-  return files;
-}
-
-function loadTemplate(filename) {
-  const filepath = path.join(EMAILS_DIR, filename);
-  return fs.readFileSync(filepath, "utf-8");
-}
-
-// Turn "holiday-email.html" → "Holiday Email"
-function filenameToLabel(filename) {
-  return filename
-    .replace(".html", "")
-    .replace(/[-_]/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-// Turn "holiday-email.html" → suggested subject
-function filenameToSubject(filename) {
-  const name = filename.replace(".html", "").replace(/[-_]/g, " ");
-  return name.charAt(0).toUpperCase() + name.slice(1);
-}
-
-// ==========================================
 // EXECUTION ENGINE
 // ==========================================
-async function executeEmailBlast(targetEmails, html, subject) {
-  console.log(`\n🚀 Starting blast — ${targetEmails.length} recipient(s)...`);
+async function executeEmailBlast(targetUsers, htmlTemplate, subject, attachments) {
+  console.log(`\n🚀 Starting blast — ${targetUsers.length} recipient(s)...`);
   console.log(`   Subject : ${subject}`);
   console.log(`   From    : UniLife Campus <${process.env.EMAIL_USER}>\n`);
 
   let sent = 0;
   let failed = 0;
 
-  for (let i = 0; i < targetEmails.length; i++) {
-    const email = targetEmails[i];
+  for (let i = 0; i < targetUsers.length; i++) {
+    const target = targetUsers[i];
+
+    const personalizedSubject = personalize(subject, target.firstName);
+    const personalizedHtml = personalize(htmlTemplate, target.firstName);
+    const personalizedText = htmlToText(personalizedHtml);
 
     try {
       await transporter.sendMail({
         from: '"UniLife Campus" <unilife.edu.org@gmail.com>',
-        to: email,
-        subject,
-        html,
+        to: target.email,
+        subject: personalizedSubject,
+        html: personalizedHtml,
+        text: personalizedText,
+        attachments,
       });
 
       sent++;
-      console.log(`  ✅ [${i + 1}/${targetEmails.length}] → ${email}`);
+      console.log(`  ✅ [${i + 1}/${targetUsers.length}] → ${target.email} (${target.firstName})`);
 
       // Rate limiting — 10s gap between sends
-      if (i < targetEmails.length - 1) {
+      if (i < targetUsers.length - 1) {
         await new Promise((r) => setTimeout(r, 10000));
       }
     } catch (err) {
       failed++;
-      console.error(`  ❌ [${i + 1}/${targetEmails.length}] ✗ ${email} — ${err.message}`);
+      console.error(`  ❌ [${i + 1}/${targetUsers.length}] ✗ ${target.email} — ${err.message}`);
     }
   }
 
@@ -153,64 +124,37 @@ async function runCLI() {
       name: "audience",
       message: "Who is the target audience?",
       choices: [
-        { name: "test",         message: "🧪  Test Mode  (just my email)" },
-        { name: "all",          message: "🌍  All Registered Users" },
+        { name: "test", message: "🧪  Test Mode  (just my email)" },
+        { name: "all", message: "🌍  All Registered Users" },
         { name: "specific_uni", message: "🏫  Specific University" },
       ],
     });
 
-    let targetUni = null;
+    let university = null;
     if (audience === "specific_uni") {
       const { uni } = await prompt({
         type: "input",
         name: "uni",
         message: "Enter university name (e.g. Olabisi Onabanjo University):",
       });
-      targetUni = uni.trim();
+      university = uni.trim();
 
-      if (!targetUni) {
+      if (!university) {
         console.log("\n⚠️  University name cannot be empty. Aborting.\n");
         return;
       }
     }
 
-    // ── STEP 4: Fetch users from Supabase ─────────────────────────────────
+    // ── STEP 4: Resolve recipients (shared logic with mailerEngine.js) ────
     console.log("\n🔍 Fetching user data from Supabase...");
+    const targetUsers = await getUsersForAudience(
+      supabase,
+      audience,
+      university,
+      process.env.TEST_EMAIL || process.env.EMAIL_USER
+    );
 
-    const { data: authData, error: authError } =
-      await supabase.auth.admin.listUsers({ page: 1, perPage: 5000 });
-
-    if (authError) throw authError;
-
-    let finalEmails = [];
-
-    if (audience === "test") {
-      finalEmails = [process.env.TEST_EMAIL || process.env.EMAIL_USER];
-
-    } else if (audience === "all") {
-      finalEmails = authData.users
-        .map((u) => u.email)
-        .filter(Boolean);
-
-    } else if (audience === "specific_uni") {
-      const { data: profiles, error: profileError } = await supabase
-        .from("profiles")
-        .select("id")
-        .ilike("university", `%${targetUni}%`);
-
-      if (profileError) throw profileError;
-
-      const profileIds = new Set(profiles.map((p) => p.id));
-
-      finalEmails = authData.users
-        .filter((u) => profileIds.has(u.id))
-        .map((u) => u.email)
-        .filter(Boolean);
-    }
-
-    finalEmails = [...new Set(finalEmails)]; // deduplicate
-
-    if (finalEmails.length === 0) {
+    if (targetUsers.length === 0) {
       console.log("\n⚠️  No users matched those criteria. Aborting.\n");
       return;
     }
@@ -219,14 +163,14 @@ async function runCLI() {
     console.log("\n┌─────────────────────────────────────┐");
     console.log(`│  Template  : ${selectedFile.padEnd(23)}│`);
     console.log(`│  Subject   : ${subject.slice(0, 23).padEnd(23)}│`);
-    console.log(`│  Audience  : ${String(finalEmails.length + " recipients").padEnd(23)}│`);
+    console.log(`│  Audience  : ${String(targetUsers.length + " recipients").padEnd(23)}│`);
     console.log("└─────────────────────────────────────┘");
 
     // ── STEP 6: Final confirmation ────────────────────────────────────────
     const { confirm } = await prompt({
       type: "confirm",
       name: "confirm",
-      message: `🚨 Send "${subject}" to ${finalEmails.length} user(s)? This cannot be undone.`,
+      message: `🚨 Send "${subject}" to ${targetUsers.length} user(s)? This cannot be undone.`,
       initial: false,
     });
 
@@ -235,10 +179,10 @@ async function runCLI() {
       return;
     }
 
-    // ── STEP 7: Load template and fire ───────────────────────────────────
-    const html = loadTemplate(selectedFile);
-    await executeEmailBlast(finalEmails, html, subject);
-
+    // ── STEP 7: Load template, embed logo, and fire ────────────────────────
+    const htmlTemplate = loadTemplate(selectedFile);
+    const logo = getLogoAttachment(); // auto-embeds emails/UniLife.png as cid:unilifeLogo
+    await executeEmailBlast(targetUsers, htmlTemplate, subject, logo ? [logo] : []);
   } catch (err) {
     if (err.message?.includes("canceled")) {
       console.log("\n🛑 Cancelled.\n");

@@ -4,17 +4,51 @@ on:
   schedule:
     # Schedule 1: 7:00 AM UTC (8:00 AM Lagos Time) on the 1st of every month
     - cron: '0 7 1 * *'
-    
+
     # Schedule 2: 7:00 AM UTC (8:00 AM Lagos Time) on the 25th of December
     - cron: '0 7 25 12 *'
-  
-  # Keeping this here just in case you ever want to force-send something manually
+
+  # Manual override — two ways to use this:
+  #   1. Set "campaign" to run a scripted campaign (campaigns/<name>.js)
+  #   2. Leave "campaign" blank and set "template_file" + "subject" to send
+  #      a raw template from /emails ad-hoc, without writing a campaign script
   workflow_dispatch:
     inputs:
       campaign:
-        description: 'Manual campaign override (leave blank for auto-date routing)'
+        description: 'Campaign to send (christmas, newYear, newMonth, examPrep). Leave blank for auto-date routing, or to use template_file instead.'
         required: false
         default: ''
+      template_file:
+        description: 'Ad-hoc: an .html file in /emails to send directly (only used if "campaign" is blank).'
+        required: false
+        default: ''
+      subject:
+        description: 'Ad-hoc: subject line (required if template_file is set). Supports {{FIRST_NAME}}.'
+        required: false
+        default: ''
+      audience:
+        description: 'Who to send to.'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - test
+          - specific_uni
+      university:
+        description: 'University name (only used if audience is "specific_uni").'
+        required: false
+        default: ''
+      dry_run:
+        description: 'Send to TEST_EMAIL only instead of real recipients'
+        required: false
+        default: true
+        type: boolean
+
+# Prevent a manual run and the schedule from firing a double-send at the same time
+concurrency:
+  group: unilife-campaigns
+  cancel-in-progress: false
 
 jobs:
   execute-delivery:
@@ -28,27 +62,47 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: 'npm'
 
       - name: Resolve Project Dependencies
-        run: npm install
+        run: npm ci
 
       - name: Route and Trigger Campaign
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }} # Updated here
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           EMAIL_USER: ${{ secrets.EMAIL_USER }}
           EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
-          DRY_RUN: 'true'
+          TEST_EMAIL: ${{ secrets.TEST_EMAIL }}
+          # Scheduled runs send for real. Manual runs default to a dry run
+          # unless you explicitly set dry_run: false in the dispatch form.
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+          EVENT_NAME: ${{ github.event_name }}
+          MANUAL_CAMPAIGN: ${{ inputs.campaign }}
+          MANUAL_TEMPLATE_FILE: ${{ inputs.template_file }}
+          MANUAL_SUBJECT: ${{ inputs.subject }}
+          AUDIENCE: ${{ inputs.audience || 'all' }}
+          UNIVERSITY: ${{ inputs.university }}
         run: |
-          # 1. Check if a human triggered this manually with a specific campaign name
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.campaign }}" ]; then
-            CAMPAIGN="${{ github.event.inputs.campaign }}"
-          
-          # 2. Automated date handling based on system calendar clocks
+          set -euo pipefail
+
+          # 1. Manual dispatch, ad-hoc raw template: no campaign given, but a
+          #    template file was — send.js reads TEMPLATE_FILE/SUBJECT directly.
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -z "$MANUAL_CAMPAIGN" ] && [ -n "$MANUAL_TEMPLATE_FILE" ]; then
+            echo "🚀 Ad-hoc send: template_file=$MANUAL_TEMPLATE_FILE (DRY_RUN=$DRY_RUN)"
+            TEMPLATE_FILE="$MANUAL_TEMPLATE_FILE" SUBJECT="$MANUAL_SUBJECT" node send.js
+            exit 0
+          fi
+
+          # 2. Manual dispatch, named campaign
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$MANUAL_CAMPAIGN" ]; then
+            CAMPAIGN="$MANUAL_CAMPAIGN"
+
+          # 3. Automated date handling based on system calendar clock
           else
-            DAY=$(date +%d)
-            MONTH=$(date +%m)
-            
+            DAY=$(date -u +%d)
+            MONTH=$(date -u +%m)
+
             if [ "$DAY" = "25" ] && [ "$MONTH" = "12" ]; then
               CAMPAIGN="christmas"
             elif [ "$DAY" = "01" ] && [ "$MONTH" = "01" ]; then
@@ -56,10 +110,19 @@ jobs:
             elif [ "$DAY" = "01" ]; then
               CAMPAIGN="newMonth"
             else
-              echo "⚠️ Custom date window hit. Defensively fallback to newMonth."
+              echo "⚠️ Ran outside an expected date window. Defensively falling back to newMonth."
               CAMPAIGN="newMonth"
             fi
           fi
-          
-          echo "🚀 Dynamic Router selected campaign: $CAMPAIGN"
-          node trigger.js $CAMPAIGN
+
+          # Fail fast with a clear message rather than letting send.js
+          # error out cryptically on a typo'd campaign name.
+          if [ ! -f "campaigns/${CAMPAIGN}.js" ]; then
+            echo "❌ No campaign script found at campaigns/${CAMPAIGN}.js"
+            echo "   Available campaigns:"
+            ls campaigns/*.js
+            exit 1
+          fi
+
+          echo "🚀 Dynamic Router selected campaign: $CAMPAIGN (DRY_RUN=$DRY_RUN)"
+          CAMPAIGN="$CAMPAIGN" node send.js
