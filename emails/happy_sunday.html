@@ -1,283 +1,822 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Happy Sunday – UniLife</title>
-<style>
-  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap');
-  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-  body{background:#F2F4FC;font-family:'Manrope',Arial,sans-serif;color:#131A33;-webkit-font-smoothing:antialiased}
-  .wrapper{max-width:600px;margin:0 auto;background:#ffffff}
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Happy Sunday – UniLife</title>
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap");
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background: #f2f4fc;
+        font-family: "Manrope", Arial, sans-serif;
+        color: #131a33;
+        -webkit-font-smoothing: antialiased;
+      }
+      .wrapper {
+        max-width: 600px;
+        margin: 0 auto;
+        background: #ffffff;
+      }
 
-  /* ---------- HERO ---------- */
-  .hero{position:relative;background:linear-gradient(150deg,#0B1330 0%,#152560 55%,#2F5CE8 130%);padding:44px 36px 0;overflow:hidden}
-  .hero-glow{position:absolute;top:-140px;right:-100px;width:340px;height:340px;background:radial-gradient(circle,rgba(90,140,255,0.35),transparent 68%);pointer-events:none}
-  .topbar{display:flex;align-items:center;gap:10px;margin-bottom:38px;position:relative}
-  .topbar img{width:34px;height:34px;border-radius:9px}
-  .topbar-word{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:15px;letter-spacing:0.5px;color:#ffffff}
-  .topbar-word span{color:#7FA0FF}
-  .status-chip{margin-left:auto;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.22);border-radius:20px;padding:5px 12px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:600;color:#BFD0FF;letter-spacing:0.5px}
-  .hero h1{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:36px;line-height:1.16;color:#ffffff;letter-spacing:-0.5px;max-width:440px;position:relative}
-  .hero p.lede{font-size:15.5px;line-height:1.65;color:#C3CEEC;font-weight:500;margin:16px 0 26px;max-width:410px;position:relative}
+      /* ---------- HERO ---------- */
+      .hero {
+        position: relative;
+        background: linear-gradient(
+          150deg,
+          #0b1330 0%,
+          #152560 55%,
+          #2f5ce8 130%
+        );
+        padding: 44px 36px 0;
+        overflow: hidden;
+      }
+      .hero-glow {
+        position: absolute;
+        top: -140px;
+        right: -100px;
+        width: 340px;
+        height: 340px;
+        background: radial-gradient(
+          circle,
+          rgba(90, 140, 255, 0.35),
+          transparent 68%
+        );
+        pointer-events: none;
+      }
+      .topbar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 38px;
+        position: relative;
+      }
+      .topbar img {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+      }
+      .topbar-word {
+        font-family: "Space Grotesk", sans-serif;
+        font-weight: 700;
+        font-size: 15px;
+        letter-spacing: 0.5px;
+        color: #ffffff;
+      }
+      .topbar-word span {
+        color: #7fa0ff;
+      }
+      .status-chip {
+        margin-left: auto;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        border-radius: 20px;
+        padding: 5px 12px;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 10px;
+        font-weight: 600;
+        color: #bfd0ff;
+        letter-spacing: 0.5px;
+      }
+      .hero h1 {
+        font-family: "Space Grotesk", sans-serif;
+        font-weight: 700;
+        font-size: 36px;
+        line-height: 1.16;
+        color: #ffffff;
+        letter-spacing: -0.5px;
+        max-width: 440px;
+        position: relative;
+      }
+      .hero p.lede {
+        font-size: 15.5px;
+        line-height: 1.65;
+        color: #c3ceec;
+        font-weight: 500;
+        margin: 16px 0 26px;
+        max-width: 410px;
+        position: relative;
+      }
 
-  /* hero photo */
-  .hero-photo{position:relative;border-radius:16px;overflow:hidden;margin-bottom:26px;border:1px solid rgba(255,255,255,0.15)}
-  .hero-photo img{width:100%;display:block;height:180px;object-fit:cover}
-  .hero-photo-caption{position:absolute;left:0;right:0;bottom:0;padding:14px 16px;background:linear-gradient(to top,rgba(6,11,32,0.85),transparent);font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:0.5px;color:#DCE4FF;font-weight:600}
+      /* hero photo */
+      .hero-photo {
+        position: relative;
+        border-radius: 16px;
+        overflow: hidden;
+        margin-bottom: 26px;
+        border: 1px solid rgba(255, 255, 255, 0.15);
+      }
+      .hero-photo img {
+        width: 100%;
+        display: block;
+        height: 180px;
+        object-fit: cover;
+      }
+      .hero-photo-caption {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        padding: 14px 16px;
+        background: linear-gradient(to top, rgba(6, 11, 32, 0.85), transparent);
+        font-family: "JetBrains Mono", monospace;
+        font-size: 10.5px;
+        letter-spacing: 0.5px;
+        color: #dce4ff;
+        font-weight: 600;
+      }
 
-  /* ID card */
-  .id-card{position:relative;background:linear-gradient(135deg,#1B2E70,#2F5CE8);border-radius:16px;padding:20px 22px;margin-bottom:-46px;box-shadow:0 20px 40px rgba(15,25,70,0.35);border:1px solid rgba(255,255,255,0.15)}
-  .id-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px}
-  .id-tag{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:1.5px;color:#9FB6FF;font-weight:600}
-  .id-year{font-family:'JetBrains Mono',monospace;font-size:10px;color:#9FB6FF;font-weight:600;margin-left:auto;padding-left:12px}
-  .id-body{display:flex;align-items:center;gap:16px}
-  .id-course{font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;color:#fff;margin-bottom:2px}
-  .id-sub{font-size:12px;color:#AFC0F2;font-weight:600}
-  .id-stat{margin-left:auto;text-align:right}
-  .id-stat b{display:block;font-family:'Space Grotesk',sans-serif;font-size:18px;color:#FFCE63}
-  .id-stat span{font-size:9px;color:#9FB6FF;letter-spacing:1px;font-weight:700}
+      /* ID card */
+      .id-card {
+        position: relative;
+        background: linear-gradient(135deg, #1b2e70, #2f5ce8);
+        border-radius: 16px;
+        padding: 20px 22px;
+        margin-bottom: -46px;
+        box-shadow: 0 20px 40px rgba(15, 25, 70, 0.35);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+      }
+      .id-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 16px;
+      }
+      .id-tag {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 10px;
+        letter-spacing: 1.5px;
+        color: #9fb6ff;
+        font-weight: 600;
+      }
+      .id-year {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 10px;
+        color: #9fb6ff;
+        font-weight: 600;
+        margin-left: auto;
+        padding-left: 12px;
+      }
+      .id-body {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      .id-course {
+        font-family: "Space Grotesk", sans-serif;
+        font-size: 20px;
+        font-weight: 700;
+        color: #fff;
+        margin-bottom: 2px;
+      }
+      .id-sub {
+        font-size: 12px;
+        color: #afc0f2;
+        font-weight: 600;
+      }
+      .id-stat {
+        margin-left: auto;
+        text-align: right;
+      }
+      .id-stat b {
+        display: block;
+        font-family: "Space Grotesk", sans-serif;
+        font-size: 18px;
+        color: #ffce63;
+      }
+      .id-stat span {
+        font-size: 9px;
+        color: #9fb6ff;
+        letter-spacing: 1px;
+        font-weight: 700;
+      }
 
-  /* ---------- BODY SECTIONS ---------- */
-  .section{padding:76px 36px 44px}
-  .kicker{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;color:#2F5CE8;letter-spacing:1px;margin-bottom:10px}
-  .h2{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:26px;line-height:1.25;color:#131A33;margin-bottom:14px;max-width:420px}
-  .p{font-size:15px;line-height:1.75;color:#5B6480;font-weight:500;margin-bottom:24px;max-width:460px}
-  .p b{color:#131A33;font-weight:700}
+      /* ---------- BODY SECTIONS ---------- */
+      .section {
+        padding: 76px 36px 44px;
+      }
+      .kicker {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 11px;
+        font-weight: 600;
+        color: #2f5ce8;
+        letter-spacing: 1px;
+        margin-bottom: 10px;
+      }
+      .h2 {
+        font-family: "Space Grotesk", sans-serif;
+        font-weight: 700;
+        font-size: 26px;
+        line-height: 1.25;
+        color: #131a33;
+        margin-bottom: 14px;
+        max-width: 420px;
+      }
+      .p {
+        font-size: 15px;
+        line-height: 1.75;
+        color: #5b6480;
+        font-weight: 500;
+        margin-bottom: 24px;
+        max-width: 460px;
+      }
+      .p b {
+        color: #131a33;
+        font-weight: 700;
+      }
 
-  .btn{display:inline-block;background:linear-gradient(135deg,#2F5CE8,#4A3FF0);color:#fff!important;font-size:14px;font-weight:700;text-decoration:none;padding:14px 30px;border-radius:10px}
-  .btn-outline{display:inline-block;background:transparent;color:#2F5CE8!important;font-size:14px;font-weight:700;text-decoration:none;padding:12px 26px;border-radius:10px;border:1.5px solid #D6DEF7}
+      .btn {
+        display: inline-block;
+        background: linear-gradient(135deg, #2f5ce8, #4a3ff0);
+        color: #fff !important;
+        font-size: 14px;
+        font-weight: 700;
+        text-decoration: none;
+        padding: 14px 30px;
+        border-radius: 10px;
+      }
+      .btn-outline {
+        display: inline-block;
+        background: transparent;
+        color: #2f5ce8 !important;
+        font-size: 14px;
+        font-weight: 700;
+        text-decoration: none;
+        padding: 12px 26px;
+        border-radius: 10px;
+        border: 1.5px solid #d6def7;
+      }
 
-  /* highlight banner — Play Store announcement */
-  .store-banner{background:linear-gradient(135deg,#0B1330,#152560);border-radius:16px;padding:24px;margin:8px 0 30px;display:block;align-items:center;gap:18px}
-  .store-badge{flex-shrink:0;background:#fff;border-radius:8px;padding:6px 8px;display:flex;align-items:center}
-  .store-badge img{display:block;width:130px;height:auto}
-  .store-title{font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:#fff;margin-bottom:4px}
-  .store-desc{font-size:12.5px;line-height:1.5;color:#9AAAD6;font-weight:500}
+      /* highlight banner — Play Store announcement */
+      .store-banner {
+        background: linear-gradient(135deg, #0b1330, #152560);
+        border-radius: 16px;
+        padding: 24px;
+        margin: 8px 0 30px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      .store-badge {
+        flex-shrink: 0;
+        background: #fff;
+        border-radius: 8px;
+        padding: 6px 8px;
+        margin: 0px 0 10px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+      }
+      .store-badge img {
+        display: block;
+        width: 130px;
+        height: auto;
+      }
+      .store-title {
+        font-family: "Space Grotesk", sans-serif;
+        font-size: 16px;
+        font-weight: 700;
+        color: #fff;
+        margin-bottom: 4px;
+      }
+      .store-desc {
+        font-size: 12.5px;
+        line-height: 1.5;
+        color: #9aaad6;
+        font-weight: 500;
+      }
 
-  /* section photo strip */
-  .section-photo{border-radius:14px;overflow:hidden;margin:4px 0 26px;border:1px solid #E6EAFB}
-  .section-photo img{width:100%;display:block;height:190px;object-fit:cover}
+      /* section photo strip */
+      .section-photo {
+        border-radius: 14px;
+        overflow: hidden;
+        margin: 4px 0 26px;
+        border: 1px solid #e6eafb;
+      }
+      .section-photo img {
+        width: 100%;
+        display: block;
+        height: 190px;
+        object-fit: cover;
+      }
 
-  /* module/highlight cards */
-  .modules{margin:8px 0 30px}
-  .mod{background:#F6F8FE;border:1px solid #E6EAFB;border-radius:14px;padding:20px;margin-bottom:12px}
-  .mod-code{font-family:'JetBrains Mono',monospace;font-size:10.5px;color:#7C88B8;letter-spacing:0.5px;font-weight:600;margin-bottom:12px}
-  .mod-icon{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,#E7EEFF,#D6E1FF);display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1;margin-bottom:12px}
-  .mod-title{font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;color:#131A33;margin-bottom:6px}
-  .mod-desc{font-size:12.5px;line-height:1.55;color:#7C88B8;font-weight:500}
-  .mod-flag{display:inline-block;margin-top:10px;font-size:10px;font-weight:700;letter-spacing:0.5px;padding:3px 9px;border-radius:6px}
-  .mod-flag.new{background:#E7EEFF;color:#2F5CE8}
-  .mod-flag.up{background:#FFF3DC;color:#B8850C}
+      /* module/highlight cards */
+      .modules {
+        margin: 8px 0 30px;
+      }
+      .mod {
+        background: #f6f8fe;
+        border: 1px solid #e6eafb;
+        border-radius: 14px;
+        padding: 20px;
+        margin-bottom: 12px;
+      }
+      .mod-code {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 10.5px;
+        color: #7c88b8;
+        letter-spacing: 0.5px;
+        font-weight: 600;
+        margin-bottom: 12px;
+      }
+      .mod-icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+        background: linear-gradient(135deg, #e7eeff, #d6e1ff);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 15px;
+        line-height: 1;
+        margin-bottom: 12px;
+      }
+      .mod-title {
+        font-family: "Space Grotesk", sans-serif;
+        font-size: 15px;
+        font-weight: 700;
+        color: #131a33;
+        margin-bottom: 6px;
+      }
+      .mod-desc {
+        font-size: 12.5px;
+        line-height: 1.55;
+        color: #7c88b8;
+        font-weight: 500;
+      }
+      .mod-flag {
+        display: inline-block;
+        margin-top: 10px;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+        padding: 3px 9px;
+        border-radius: 6px;
+      }
+      .mod-flag.new {
+        background: #e7eeff;
+        color: #2f5ce8;
+      }
+      .mod-flag.up {
+        background: #fff3dc;
+        color: #b8850c;
+      }
 
-  /* dark section with cards */
-  .section-alt{background:#0B1330;padding:64px 36px}
-  .section-alt .kicker{color:#7FA0FF}
-  .section-alt .h2{color:#ffffff}
-  .log-list{margin-top:22px}
-  .log-card{background:#111C42;border:1px solid rgba(255,255,255,0.1);border-radius:14px;padding:20px;margin-bottom:12px}
-  .log-icon{width:32px;height:32px;border-radius:9px;background:rgba(127,160,255,0.15);display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1;margin-bottom:12px}
-  .log-title{font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;color:#fff;margin-bottom:6px}
-  .log-desc{font-size:13px;line-height:1.55;color:#9AAAD6;font-weight:500}
-  .log-flag{display:inline-block;margin-top:12px;font-size:10px;font-weight:700;letter-spacing:0.5px;padding:3px 9px;border-radius:6px}
-  .log-flag.new{background:rgba(127,160,255,0.15);color:#8FB0FF}
-  .log-flag.up{background:rgba(255,206,99,0.15);color:#FFCE63}
-  .log-flag.fix{background:rgba(93,222,155,0.15);color:#5DDE9B}
+      /* dark section with cards */
+      .section-alt {
+        background: #0b1330;
+        padding: 64px 36px;
+      }
+      .section-alt .kicker {
+        color: #7fa0ff;
+      }
+      .section-alt .h2 {
+        color: #ffffff;
+      }
+      .log-list {
+        margin-top: 22px;
+      }
+      .log-card {
+        background: #111c42;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 14px;
+        padding: 20px;
+        margin-bottom: 12px;
+      }
+      .log-icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+        background: rgba(127, 160, 255, 0.15);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 15px;
+        line-height: 1;
+        margin-bottom: 12px;
+      }
+      .log-title {
+        font-family: "Space Grotesk", sans-serif;
+        font-size: 15px;
+        font-weight: 700;
+        color: #fff;
+        margin-bottom: 6px;
+      }
+      .log-desc {
+        font-size: 13px;
+        line-height: 1.55;
+        color: #9aaad6;
+        font-weight: 500;
+      }
+      .log-flag {
+        display: inline-block;
+        margin-top: 12px;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+        padding: 3px 9px;
+        border-radius: 6px;
+      }
+      .log-flag.new {
+        background: rgba(127, 160, 255, 0.15);
+        color: #8fb0ff;
+      }
+      .log-flag.up {
+        background: rgba(255, 206, 99, 0.15);
+        color: #ffce63;
+      }
+      .log-flag.fix {
+        background: rgba(93, 222, 155, 0.15);
+        color: #5dde9b;
+      }
 
-  /* quote */
-  .quote{background:linear-gradient(135deg,#2F5CE8,#4A3FF0);padding:52px 36px;text-align:left}
-  .quote-mark{font-family:'Space Grotesk',sans-serif;font-size:44px;color:rgba(255,255,255,0.5);line-height:1;margin-bottom:10px}
-  .quote-text{font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:21px;line-height:1.45;color:#fff;margin-bottom:16px;max-width:440px}
-  .quote-attr{font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(255,255,255,0.75);letter-spacing:0.5px}
+      /* quote */
+      .quote {
+        background: linear-gradient(135deg, #2f5ce8, #4a3ff0);
+        padding: 52px 36px;
+        text-align: left;
+      }
+      .quote-mark {
+        font-family: "Space Grotesk", sans-serif;
+        font-size: 44px;
+        color: rgba(255, 255, 255, 0.5);
+        line-height: 1;
+        margin-bottom: 10px;
+      }
+      .quote-text {
+        font-family: "Space Grotesk", sans-serif;
+        font-weight: 600;
+        font-size: 21px;
+        line-height: 1.45;
+        color: #fff;
+        margin-bottom: 16px;
+        max-width: 440px;
+      }
+      .quote-attr {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 11px;
+        color: rgba(255, 255, 255, 0.75);
+        letter-spacing: 0.5px;
+      }
 
-  /* closing */
-  .closing{padding:56px 36px;text-align:center}
-  .closing .h2{margin:0 auto 12px;max-width:360px}
-  .closing .p{margin:0 auto 28px;max-width:360px}
+      /* closing */
+      .closing {
+        padding: 56px 36px;
+        text-align: center;
+      }
+      .closing .h2 {
+        margin: 0 auto 12px;
+        max-width: 360px;
+      }
+      .closing .p {
+        margin: 0 auto 28px;
+        max-width: 360px;
+      }
 
-  /* footer */
-  .footer{background:#0B1330;padding:44px 36px 30px;text-align:center}
-  .footer img{width:38px;height:38px;border-radius:10px;margin-bottom:12px}
-  .footer-word{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:14px;color:#fff;margin-bottom:6px}
-  .footer-hash{font-family:'JetBrains Mono',monospace;font-size:11px;color:#7FA0FF;margin-bottom:22px}
-  .footer-social{margin-bottom:22px}
-  .footer-social a{color:#B7C1E6;text-decoration:none;font-size:12px;font-weight:600;margin:0 10px}
-  .footer-rule{width:36px;height:1px;background:rgba(255,255,255,0.15);margin:0 auto 20px}
-  .footer-legal{color:rgba(255,255,255,0.35);font-size:11px;line-height:1.9}
-  .footer-legal a{color:rgba(255,255,255,0.45);text-decoration:underline}
-  .footer-unsub a{color:rgba(127,160,255,0.6);font-size:11px;font-weight:600}
+      /* footer */
+      .footer {
+        background: #0b1330;
+        padding: 44px 36px 30px;
+        text-align: center;
+      }
+      .footer img {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        margin-bottom: 12px;
+      }
+      .footer-word {
+        font-family: "Space Grotesk", sans-serif;
+        font-weight: 700;
+        font-size: 14px;
+        color: #fff;
+        margin-bottom: 6px;
+      }
+      .footer-hash {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 11px;
+        color: #7fa0ff;
+        margin-bottom: 22px;
+      }
+      .footer-social {
+        margin-bottom: 22px;
+      }
+      .footer-social a {
+        color: #b7c1e6;
+        text-decoration: none;
+        font-size: 12px;
+        font-weight: 600;
+        margin: 0 10px;
+      }
+      .footer-rule {
+        width: 36px;
+        height: 1px;
+        background: rgba(255, 255, 255, 0.15);
+        margin: 0 auto 20px;
+      }
+      .footer-legal {
+        color: rgba(255, 255, 255, 0.35);
+        font-size: 11px;
+        line-height: 1.9;
+      }
+      .footer-legal a {
+        color: rgba(255, 255, 255, 0.45);
+        text-decoration: underline;
+      }
+      .footer-unsub a {
+        color: rgba(127, 160, 255, 0.6);
+        font-size: 11px;
+        font-weight: 600;
+      }
 
-  /* stat strip */
-  .stats{display:flex;gap:0;border-top:1px solid rgba(255,255,255,0.22);margin-top:40px;position:relative}
-  .stat{flex:1;padding:16px 4px 0;text-align:center;border-right:1px solid rgba(255,255,255,0.22)}
-  .stat:last-child{border-right:none}
-  .stat b{display:block;font-family:'Space Grotesk',sans-serif;font-size:17px;color:#fff;margin-bottom:2px}
-  .stat span{font-size:9.5px;color:#8FA0D6;letter-spacing:0.8px;font-weight:700;text-transform:uppercase}
+      /* stat strip */
+      .stats {
+        display: flex;
+        gap: 0;
+        border-top: 1px solid rgba(255, 255, 255, 0.22);
+        margin-top: 40px;
+        position: relative;
+      }
+      .stat {
+        flex: 1;
+        padding: 16px 4px 0;
+        text-align: center;
+        border-right: 1px solid rgba(255, 255, 255, 0.22);
+      }
+      .stat:last-child {
+        border-right: none;
+      }
+      .stat b {
+        display: block;
+        font-family: "Space Grotesk", sans-serif;
+        font-size: 17px;
+        color: #fff;
+        margin-bottom: 2px;
+      }
+      .stat span {
+        font-size: 9.5px;
+        color: #8fa0d6;
+        letter-spacing: 0.8px;
+        font-weight: 700;
+        text-transform: uppercase;
+      }
 
-  .logo-mark{display:block;flex-shrink:0}
+      .logo-mark {
+        display: block;
+        flex-shrink: 0;
+      }
 
-  @media (max-width:480px){
-    .hero h1{font-size:29px}
-    .hero,.section,.section-alt,.quote,.closing,.footer{padding-left:26px;padding-right:26px}
-    .store-banner{flex-direction:column;text-align:center}
-  }
-</style>
-</head>
-<body>
-<div class="wrapper">
-
-  <div class="hero">
-    <div class="hero-glow"></div>
-    <div class="topbar">
-      <img class="logo-mark" src="cid:unilifeLogo" width="34" height="34" alt="UniLife" style="border-radius:9px;display:block">
-      <div class="topbar-word">UNI<span>LIFE</span></div>
-      <div class="status-chip">SUNDAY CHECK-IN</div>
-    </div>
-    <h1>Happy Sunday, {{FIRST_NAME}}. New week, let's go. ☀️</h1>
-    <p class="lede">Before the week kicks off — here's what's popping on campus. And the big one: <b style="color:#fff">UniLife is officially on the Play Store.</b></p>
-
-    <div class="hero-photo">
-      <img src="https://images.pexels.com/photos/7972537/pexels-photo-7972537.jpeg?auto=compress&w=1260&h=750&dpr=1" width="528" alt="Students talking outdoors on campus steps">
-      <div class="hero-photo-caption">YOUR CAMPUS, EVERY SUNDAY</div>
-    </div>
-
-    <div class="stats">
-      <div class="stat"><b>Live</b><span>On Play Store</span></div>
-      <div class="stat"><b>1-tap</b><span>Install</span></div>
-      <div class="stat"><b>7</b><span>Days ahead</span></div>
-    </div>
-    <div style="height:34px"></div>
-
-    <div class="id-card">
-      <div class="id-top">
-        <span class="id-tag">WEEKLY BRIEF</span>
-        <span class="id-year">{{YEAR}}</span>
-      </div>
-      <div class="id-body">
-        <div>
-          <div class="id-course">SUNDAY</div>
-          <div class="id-sub">Weekly Reset · What's Popping</div>
+      @media (max-width: 480px) {
+        .hero h1 {
+          font-size: 29px;
+        }
+        .hero,
+        .section,
+        .section-alt,
+        .quote,
+        .closing,
+        .footer {
+          padding-left: 26px;
+          padding-right: 26px;
+        }
+        .store-banner {
+          flex-direction: column;
+          text-align: center;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrapper">
+      <div class="hero">
+        <div class="hero-glow"></div>
+        <div class="topbar">
+          <img
+            class="logo-mark"
+            src="cid:unilifeLogo"
+            width="34"
+            height="34"
+            alt="UniLife"
+            style="border-radius: 9px; display: block"
+          />
+          <div class="topbar-word">UNI<span>LIFE</span></div>
+          <div class="status-chip">SUNDAY CHECK-IN</div>
         </div>
-        <div class="id-stat">
-          <b>📲</b>
-          <span>PLAY STORE</span>
+        <h1>Happy Sunday, {{FIRST_NAME}}. New week, let's go. ☀️</h1>
+        <p class="lede">
+          Before the week kicks off — here's what's popping on campus. And the
+          big one:
+          <b style="color: #fff">UniLife is officially on the Play Store.</b>
+        </p>
+
+        <div class="hero-photo">
+          <img
+            src="https://images.pexels.com/photos/7972537/pexels-photo-7972537.jpeg?auto=compress&w=1260&h=750&dpr=1"
+            width="528"
+            alt="Students talking outdoors on campus steps"
+          />
+          <div class="hero-photo-caption">YOUR CAMPUS, EVERY SUNDAY</div>
+        </div>
+
+        <div class="stats">
+          <div class="stat"><b>Live</b><span>On Play Store</span></div>
+          <div class="stat"><b>1-tap</b><span>Install</span></div>
+          <div class="stat"><b>7</b><span>Days ahead</span></div>
+        </div>
+        <div style="height: 34px"></div>
+
+        <div class="id-card">
+          <div class="id-top">
+            <span class="id-tag">WEEKLY BRIEF</span>
+            <span class="id-year">{{YEAR}}</span>
+          </div>
+          <div class="id-body">
+            <div>
+              <div class="id-course">SUNDAY</div>
+              <div class="id-sub">Weekly Reset · What's Popping</div>
+            </div>
+            <div class="id-stat">
+              <b>📲</b>
+              <span>PLAY STORE</span>
+            </div>
+          </div>
+        </div>
+        <div style="height: 46px"></div>
+      </div>
+
+      <div class="section" style="padding-top: 76px">
+        <div class="kicker">BIG NEWS</div>
+        <div class="h2">UniLife just landed on Android.</div>
+        <div class="p">
+          No more sideloading, no more asking around for a link. If you're on
+          Android, UniLife is now <b>officially on the Play Store</b> — grab it
+          in a couple of taps.
+        </div>
+
+        <div class="store-banner">
+          <div class="store-badge">
+            <img
+              src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png"
+              alt="Get it on Google Play"
+            />
+          </div>
+          <div>
+            <div class="store-title">Now available on Google Play</div>
+            <div class="store-desc">
+              Same UniLife, official listing, easier updates. Tap below to get
+              the right link for your device.
+            </div>
+          </div>
+        </div>
+
+        <a href="https://www.unilife.com.ng/download" class="btn"
+          >Get the app</a
+        >
+      </div>
+
+      <div class="section" style="padding-top: 0">
+        <div class="kicker">WHAT'S POPPING</div>
+        <div class="h2">Your week, sorted.</div>
+        <div class="p">
+          A quick look at what's worth your time before Monday hits.
+        </div>
+
+        <div class="section-photo">
+          <img
+            src="https://images.pexels.com/photos/7973026/pexels-photo-7973026.jpeg?auto=compress&w=1260&h=750&dpr=1"
+            alt="Students walking on campus with backpacks and papers"
+          />
+        </div>
+
+        <div class="modules">
+          <div class="mod">
+            <span class="mod-icon">⚔️</span>
+            <div class="mod-code">GAM 401</div>
+            <div class="mod-title">Campus Wars</div>
+            <div class="mod-desc">
+              Standings are shifting — check where your department sits before
+              the week ends.
+            </div>
+            <span class="mod-flag new">Trending</span>
+          </div>
+          <div class="mod">
+            <span class="mod-icon">🛒</span>
+            <div class="mod-code">MKT 202</div>
+            <div class="mod-title">Marketplace</div>
+            <div class="mod-desc">
+              New listings dropped over the weekend — deals move fast, worth a
+              browse.
+            </div>
+            <span class="mod-flag up">Hot</span>
+          </div>
+          <div class="mod">
+            <span class="mod-icon">🏆</span>
+            <div class="mod-code">GAM 402</div>
+            <div class="mod-title">Leaderboard</div>
+            <div class="mod-desc">
+              Still time to climb before this week's board locks in.
+            </div>
+            <span class="mod-flag up">Active</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-alt">
+        <div class="kicker">THIS WEEK, IN BRIEF</div>
+        <div class="h2">Quick hits before Monday.</div>
+        <div class="log-list">
+          <div class="log-card">
+            <span class="log-icon">📲</span>
+            <div class="log-title">Now on Google Play</div>
+            <div class="log-desc">
+              Official Android listing is live — easier installs and automatic
+              updates going forward.
+            </div>
+            <span class="log-flag new">Milestone</span>
+          </div>
+          <div class="log-card">
+            <span class="log-icon">⚔️</span>
+            <div class="log-title">Campus Wars heating up</div>
+            <div class="log-desc">
+              A few departments are neck-and-neck at the top — worth checking in
+              before the week starts.
+            </div>
+            <span class="log-flag up">Trending</span>
+          </div>
+          <div class="log-card">
+            <span class="log-icon">🛒</span>
+            <div class="log-title">Marketplace restock</div>
+            <div class="log-desc">
+              New sellers and listings added over the weekend across most
+              categories.
+            </div>
+            <span class="log-flag new">New</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="quote">
+        <div class="quote-mark">"</div>
+        <div class="quote-text">
+          Every Sunday is a clean slate. Show up Monday already ahead.
+        </div>
+        <div class="quote-attr">— UNILIFE TEAM</div>
+      </div>
+
+      <div class="closing">
+        <div class="kicker" style="text-align: center">READY WHEN YOU ARE</div>
+        <div class="h2">Start the week on UniLife.</div>
+        <div class="p">
+          Whether you're new to the app or just updating for the Play Store
+          release, everything's one tap away.
+        </div>
+        <a href="https://www.unilife.com.ng/download" class="btn"
+          >Get the app</a
+        >
+        <div style="height: 14px"></div>
+        <a href="https://www.unilife.com.ng" class="btn-outline"
+          >See what's new</a
+        >
+      </div>
+
+      <div class="footer">
+        <img
+          class="logo-mark"
+          src="cid:unilifeLogo"
+          width="40"
+          height="40"
+          alt="UniLife"
+          style="border-radius: 10px; display: block; margin: 0 auto 14px"
+        />
+        <div class="footer-word">UNILIFE</div>
+        <div class="footer-hash">#LetsGrowTogether</div>
+        <div class="footer-social">
+          <a href="https://www.instagram.com/unilife_connect">Instagram</a>
+          <a href="https://www.tiktok.com/@unilifeconnect">TikTok</a>
+          <a href="https://x.com/unilife_connect">X</a>
+          <a href="https://chat.whatsapp.com/I4DTryVfFCPDMqyceqxcQl"
+            >WhatsApp</a
+          >
+        </div>
+        <div class="footer-rule"></div>
+        <div class="footer-legal">
+          You're getting this because you're a registered UniLife user.<br />
+          UniLife · Nigeria ·
+          <a href="https://www.unilife.com.ng/policy">Privacy Policy</a> ·
+          <a href="https://www.unilife.com.ng/terms">Terms</a><br />
+          © {{YEAR}} UniLife Platform. Built by students, for students.
+        </div>
+        <div class="footer-unsub" style="margin-top: 10px">
+          <a href="#">Unsubscribe</a>
         </div>
       </div>
     </div>
-    <div style="height:46px"></div>
-  </div>
-
-  <div class="section" style="padding-top:76px">
-    <div class="kicker">BIG NEWS</div>
-    <div class="h2">UniLife just landed on Android.</div>
-    <div class="p">No more sideloading, no more asking around for a link. If you're on Android, UniLife is now <b>officially on the Play Store</b> — grab it in a couple of taps.</div>
-
-    <div class="store-banner">
-      <div class="store-badge">
-        <img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" alt="Get it on Google Play">
-      </div>
-      <div>
-        <div class="store-title">Now available on Google Play</div>
-        <div class="store-desc">Same UniLife, official listing, easier updates. Tap below to get the right link for your device.</div>
-      </div>
-    </div>
-
-    <a href="https://www.unilife.com.ng/download" class="btn">Get the app</a>
-  </div>
-
-  <div class="section" style="padding-top:0">
-    <div class="kicker">WHAT'S POPPING</div>
-    <div class="h2">Your week, sorted.</div>
-    <div class="p">A quick look at what's worth your time before Monday hits.</div>
-
-    <div class="section-photo">
-      <img src="https://images.pexels.com/photos/7973026/pexels-photo-7973026.jpeg?auto=compress&w=1260&h=750&dpr=1" alt="Students walking on campus with backpacks and papers">
-    </div>
-
-    <div class="modules">
-      <div class="mod">
-        <span class="mod-icon">⚔️</span>
-        <div class="mod-code">GAM 401</div>
-        <div class="mod-title">Campus Wars</div>
-        <div class="mod-desc">Standings are shifting — check where your department sits before the week ends.</div>
-        <span class="mod-flag new">Trending</span>
-      </div>
-      <div class="mod">
-        <span class="mod-icon">🛒</span>
-        <div class="mod-code">MKT 202</div>
-        <div class="mod-title">Marketplace</div>
-        <div class="mod-desc">New listings dropped over the weekend — deals move fast, worth a browse.</div>
-        <span class="mod-flag up">Hot</span>
-      </div>
-      <div class="mod">
-        <span class="mod-icon">🏆</span>
-        <div class="mod-code">GAM 402</div>
-        <div class="mod-title">Leaderboard</div>
-        <div class="mod-desc">Still time to climb before this week's board locks in.</div>
-        <span class="mod-flag up">Active</span>
-      </div>
-    </div>
-  </div>
-
-  <div class="section-alt">
-    <div class="kicker">THIS WEEK, IN BRIEF</div>
-    <div class="h2">Quick hits before Monday.</div>
-    <div class="log-list">
-      <div class="log-card">
-        <span class="log-icon">📲</span>
-        <div class="log-title">Now on Google Play</div>
-        <div class="log-desc">Official Android listing is live — easier installs and automatic updates going forward.</div>
-        <span class="log-flag new">Milestone</span>
-      </div>
-      <div class="log-card">
-        <span class="log-icon">⚔️</span>
-        <div class="log-title">Campus Wars heating up</div>
-        <div class="log-desc">A few departments are neck-and-neck at the top — worth checking in before the week starts.</div>
-        <span class="log-flag up">Trending</span>
-      </div>
-      <div class="log-card">
-        <span class="log-icon">🛒</span>
-        <div class="log-title">Marketplace restock</div>
-        <div class="log-desc">New sellers and listings added over the weekend across most categories.</div>
-        <span class="log-flag new">New</span>
-      </div>
-    </div>
-  </div>
-
-  <div class="quote">
-    <div class="quote-mark">"</div>
-    <div class="quote-text">Every Sunday is a clean slate. Show up Monday already ahead.</div>
-    <div class="quote-attr">— UNILIFE TEAM</div>
-  </div>
-
-  <div class="closing">
-    <div class="kicker" style="text-align:center">READY WHEN YOU ARE</div>
-    <div class="h2">Start the week on UniLife.</div>
-    <div class="p">Whether you're new to the app or just updating for the Play Store release, everything's one tap away.</div>
-    <a href="https://www.unilife.com.ng/download" class="btn">Get the app</a>
-    <div style="height:14px"></div>
-    <a href="https://www.unilife.com.ng" class="btn-outline">See what's new</a>
-  </div>
-
-  <div class="footer">
-    <img class="logo-mark" src="cid:unilifeLogo" width="40" height="40" alt="UniLife" style="border-radius:10px;display:block;margin:0 auto 14px">
-    <div class="footer-word">UNILIFE</div>
-    <div class="footer-hash">#LetsGrowTogether</div>
-    <div class="footer-social">
-      <a href="https://www.instagram.com/unilife_connect">Instagram</a>
-      <a href="https://www.tiktok.com/@unilifeconnect">TikTok</a>
-      <a href="https://x.com/unilife_connect">X</a>
-      <a href="https://chat.whatsapp.com/I4DTryVfFCPDMqyceqxcQl">WhatsApp</a>
-    </div>
-    <div class="footer-rule"></div>
-    <div class="footer-legal">
-      You're getting this because you're a registered UniLife user.<br>
-      UniLife · Nigeria · <a href="https://www.unilife.com.ng/policy">Privacy Policy</a> · <a href="https://www.unilife.com.ng/terms">Terms</a><br>
-      © {{YEAR}} UniLife Platform. Built by students, for students.
-    </div>
-    <div class="footer-unsub" style="margin-top:10px"><a href="#">Unsubscribe</a></div>
-  </div>
-
-</div>
-</body>
+  </body>
 </html>
