@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Happy Sunday – UniLife</title>
+<title>Platform Update – UniLife</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap');
   *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -18,13 +18,8 @@
   .topbar-word{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:15px;letter-spacing:0.5px;color:#ffffff}
   .topbar-word span{color:#7FA0FF}
   .status-chip{margin-left:auto;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.22);border-radius:20px;padding:5px 12px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:600;color:#BFD0FF;letter-spacing:0.5px}
-  .hero h1{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:36px;line-height:1.16;color:#ffffff;letter-spacing:-0.5px;max-width:440px;position:relative}
-  .hero p.lede{font-size:15.5px;line-height:1.65;color:#C3CEEC;font-weight:500;margin:16px 0 26px;max-width:410px;position:relative}
-
-  /* hero photo */
-  .hero-photo{position:relative;border-radius:16px;overflow:hidden;margin-bottom:26px;border:1px solid rgba(255,255,255,0.15)}
-  .hero-photo img{width:100%;display:block;height:180px;object-fit:cover}
-  .hero-photo-caption{position:absolute;left:0;right:0;bottom:0;padding:14px 16px;background:linear-gradient(to top,rgba(6,11,32,0.85),transparent);font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:0.5px;color:#DCE4FF;font-weight:600}
+  .hero h1{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:38px;line-height:1.14;color:#ffffff;letter-spacing:-0.5px;max-width:430px;position:relative}
+  .hero p.lede{font-size:15.5px;line-height:1.65;color:#C3CEEC;font-weight:500;margin:16px 0 34px;max-width:400px;position:relative}
 
   /* ID card */
   .id-card{position:relative;background:linear-gradient(135deg,#1B2E70,#2F5CE8);border-radius:16px;padding:20px 22px;margin-bottom:-46px;box-shadow:0 20px 40px rgba(15,25,70,0.35);border:1px solid rgba(255,255,255,0.15)}
@@ -48,18 +43,7 @@
   .btn{display:inline-block;background:linear-gradient(135deg,#2F5CE8,#4A3FF0);color:#fff!important;font-size:14px;font-weight:700;text-decoration:none;padding:14px 30px;border-radius:10px}
   .btn-outline{display:inline-block;background:transparent;color:#2F5CE8!important;font-size:14px;font-weight:700;text-decoration:none;padding:12px 26px;border-radius:10px;border:1.5px solid #D6DEF7}
 
-  /* highlight banner — Play Store announcement */
-  .store-banner{background:linear-gradient(135deg,#0B1330,#152560);border-radius:16px;padding:24px;margin:8px 0 30px;display:flex;align-items:center;gap:18px}
-  .store-badge{flex-shrink:0;background:#fff;border-radius:8px;padding:6px 8px;display:flex;align-items:center}
-  .store-badge img{display:block;width:130px;height:auto}
-  .store-title{font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:#fff;margin-bottom:4px}
-  .store-desc{font-size:12.5px;line-height:1.5;color:#9AAAD6;font-weight:500}
-
-  /* section photo strip */
-  .section-photo{border-radius:14px;overflow:hidden;margin:4px 0 26px;border:1px solid #E6EAFB}
-  .section-photo img{width:100%;display:block;height:190px;object-fit:cover}
-
-  /* module/highlight cards */
+  /* course/module grid */
   .modules{margin:8px 0 30px}
   .mod{background:#F6F8FE;border:1px solid #E6EAFB;border-radius:14px;padding:20px;margin-bottom:12px}
   .mod-code{font-family:'JetBrains Mono',monospace;font-size:10.5px;color:#7C88B8;letter-spacing:0.5px;font-weight:600;margin-bottom:12px}
@@ -70,7 +54,7 @@
   .mod-flag.new{background:#E7EEFF;color:#2F5CE8}
   .mod-flag.up{background:#FFF3DC;color:#B8850C}
 
-  /* dark section with cards */
+  /* changelog cards — same visual language as the module cards */
   .section-alt{background:#0B1330;padding:64px 36px}
   .section-alt .kicker{color:#7FA0FF}
   .section-alt .h2{color:#ffffff}
@@ -117,9 +101,8 @@
   .logo-mark{display:block;flex-shrink:0}
 
   @media (max-width:480px){
-    .hero h1{font-size:29px}
+    .hero h1{font-size:30px}
     .hero,.section,.section-alt,.quote,.closing,.footer{padding-left:26px;padding-right:26px}
-    .store-banner{flex-direction:column;text-align:center}
   }
 </style>
 </head>
@@ -131,36 +114,31 @@
     <div class="topbar">
       <img class="logo-mark" src="cid:unilifeLogo" width="34" height="34" alt="UniLife" style="border-radius:9px;display:block">
       <div class="topbar-word">UNI<span>LIFE</span></div>
-      <div class="status-chip">SUNDAY CHECK-IN</div>
+      <div class="status-chip">v1.0.1 · LIVE</div>
     </div>
-    <h1>Happy Sunday, {{FIRST_NAME}}. New week, let's go. ☀️</h1>
-    <p class="lede">Before the week kicks off — here's what's popping on campus. And the big one: <b style="color:#fff">UniLife is officially on the Play Store.</b></p>
-
-    <div class="hero-photo">
-      <img src="https://images.pexels.com/photos/7972537/pexels-photo-7972537.jpeg?auto=compress&w=1260&h=750&dpr=1" width="528" alt="Students talking outdoors on campus steps">
-      <div class="hero-photo-caption">YOUR CAMPUS, EVERY SUNDAY</div>
-    </div>
+    <h1>Your campus app just leveled up.</h1>
+    <p class="lede">New modules, faster feed, way less waiting. Everything you asked for in the group chats — it's in this update.</p>
 
     <div class="stats">
-      <div class="stat"><b>Live</b><span>On Play Store</span></div>
-      <div class="stat"><b>1-tap</b><span>Install</span></div>
-      <div class="stat"><b>7</b><span>Days ahead</span></div>
+      <div class="stat"><b>400+</b><span>Students live</span></div>
+      <div class="stat"><b>9</b><span>Changes shipped</span></div>
+      <div class="stat"><b>3×</b><span>Faster feed</span></div>
     </div>
     <div style="height:34px"></div>
 
     <div class="id-card">
       <div class="id-top">
-        <span class="id-tag">WEEKLY BRIEF</span>
-        <span class="id-year">{{YEAR}}</span>
+        <span class="id-tag">UPDATE ID</span>
+        <span class="id-year">2026/27</span>
       </div>
       <div class="id-body">
         <div>
-          <div class="id-course">SUNDAY</div>
-          <div class="id-sub">Weekly Reset · What's Popping</div>
+          <div class="id-course">SYS 101</div>
+          <div class="id-sub">Platform Update · v1.0.1</div>
         </div>
         <div class="id-stat">
-          <b>📲</b>
-          <span>PLAY STORE</span>
+          <b>9</b>
+          <span>CHANGES</span>
         </div>
       </div>
     </div>
@@ -168,95 +146,119 @@
   </div>
 
   <div class="section" style="padding-top:76px">
-    <div class="kicker">BIG NEWS</div>
-    <div class="h2">UniLife just landed on Android.</div>
-    <div class="p">No more sideloading, no more asking around for a link. If you're on Android, UniLife is now <b>officially on the Play Store</b> — grab it in a couple of taps.</div>
-
-    <div class="store-banner">
-      <div class="store-badge">
-        <img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" alt="Get it on Google Play">
-      </div>
-      <div>
-        <div class="store-title">Now available on Google Play</div>
-        <div class="store-desc">Same UniLife, official listing, easier updates. Tap below to get the right link for your device.</div>
-      </div>
-    </div>
-
-    <a href="https://www.unilife.com.ng/download" class="btn">Get the app</a>
-  </div>
-
-  <div class="section" style="padding-top:0">
-    <div class="kicker">WHAT'S POPPING</div>
-    <div class="h2">Your week, sorted.</div>
-    <div class="p">A quick look at what's worth your time before Monday hits.</div>
-
-    <div class="section-photo">
-      <img src="https://images.pexels.com/photos/7973026/pexels-photo-7973026.jpeg?auto=compress&w=1260&h=750&dpr=1" alt="Students walking on campus with backpacks and papers">
-    </div>
+    <div class="kicker">WHAT'S NEW</div>
+    <div class="h2">Four modules, all upgraded.</div>
+    <div class="p">Every bug report and feature request dropped in the group chats went into this build. New modules, a faster feed, and an app that finally feels like <b>yours.</b></div>
 
     <div class="modules">
       <div class="mod">
-        <span class="mod-icon">⚔️</span>
-        <div class="mod-code">GAM 401</div>
-        <div class="mod-title">Campus Wars</div>
-        <div class="mod-desc">Standings are shifting — check where your department sits before the week ends.</div>
-        <span class="mod-flag new">Trending</span>
+        <span class="mod-icon">🤖</span>
+        <div class="mod-code">AI 301</div>
+        <div class="mod-title">Study Assistant</div>
+        <div class="mod-desc">Chat with your notes. Instant explanations, practice questions.</div>
+        <span class="mod-flag new">New</span>
       </div>
       <div class="mod">
         <span class="mod-icon">🛒</span>
         <div class="mod-code">MKT 202</div>
-        <div class="mod-title">Marketplace</div>
-        <div class="mod-desc">New listings dropped over the weekend — deals move fast, worth a browse.</div>
-        <span class="mod-flag up">Hot</span>
+        <div class="mod-title">Marketplace v2</div>
+        <div class="mod-desc">Filters, seller ratings, and a saved items list.</div>
+        <span class="mod-flag new">New</span>
+      </div>
+      <div class="mod">
+        <span class="mod-icon">🌙</span>
+        <div class="mod-code">SYS 110</div>
+        <div class="mod-title">Dark Mode</div>
+        <div class="mod-desc">Full dark mode, every screen. Toggle it in your profile.</div>
+        <span class="mod-flag new">New</span>
       </div>
       <div class="mod">
         <span class="mod-icon">🏆</span>
-        <div class="mod-code">GAM 402</div>
-        <div class="mod-title">Leaderboard</div>
-        <div class="mod-desc">Still time to climb before this week's board locks in.</div>
-        <span class="mod-flag up">Active</span>
+        <div class="mod-code">GAM 401</div>
+        <div class="mod-title">SP Leaderboards</div>
+        <div class="mod-desc">Weekly resets, streak bonuses, department boards.</div>
+        <span class="mod-flag up">Improved</span>
       </div>
     </div>
+
+    <div class="p" style="margin-bottom:20px">If auto-update is on, you already have it. Otherwise:</div>
+    <a href="https://www.unilife.com.ng/download" class="btn">Update the app</a>
   </div>
 
   <div class="section-alt">
-    <div class="kicker">THIS WEEK, IN BRIEF</div>
-    <div class="h2">Quick hits before Monday.</div>
+    <div class="kicker">FULL CHANGELOG</div>
+    <div class="h2">Everything that shipped.</div>
     <div class="log-list">
       <div class="log-card">
-        <span class="log-icon">📲</span>
-        <div class="log-title">Now on Google Play</div>
-        <div class="log-desc">Official Android listing is live — easier installs and automatic updates going forward.</div>
-        <span class="log-flag new">Milestone</span>
-      </div>
-      <div class="log-card">
-        <span class="log-icon">⚔️</span>
-        <div class="log-title">Campus Wars heating up</div>
-        <div class="log-desc">A few departments are neck-and-neck at the top — worth checking in before the week starts.</div>
-        <span class="log-flag up">Trending</span>
+        <span class="log-icon">🤖</span>
+        <div class="log-title">Study Assistant</div>
+        <div class="log-desc">Upload notes, get instant answers and summaries.</div>
+        <span class="log-flag new">New</span>
       </div>
       <div class="log-card">
         <span class="log-icon">🛒</span>
-        <div class="log-title">Marketplace restock</div>
-        <div class="log-desc">New sellers and listings added over the weekend across most categories.</div>
+        <div class="log-title">Marketplace v2</div>
+        <div class="log-desc">Seller ratings, saved items, category filters.</div>
         <span class="log-flag new">New</span>
+      </div>
+      <div class="log-card">
+        <span class="log-icon">🌙</span>
+        <div class="log-title">Dark mode</div>
+        <div class="log-desc">System-aware, toggleable from your profile.</div>
+        <span class="log-flag new">New</span>
+      </div>
+      <div class="log-card">
+        <span class="log-icon">⚡</span>
+        <div class="log-title">Feed</div>
+        <div class="log-desc">Loads 3× faster on slow connections.</div>
+        <span class="log-flag up">Improved</span>
+      </div>
+      <div class="log-card">
+        <span class="log-icon">🔔</span>
+        <div class="log-title">Notifications</div>
+        <div class="log-desc">Grouped by priority, no more spam.</div>
+        <span class="log-flag up">Improved</span>
+      </div>
+      <div class="log-card">
+        <span class="log-icon">🏆</span>
+        <div class="log-title">Leaderboards</div>
+        <div class="log-desc">Weekly resets, streak bonuses, department boards.</div>
+        <span class="log-flag up">Improved</span>
+      </div>
+      <div class="log-card">
+        <span class="log-icon">💬</span>
+        <div class="log-title">Group chat</div>
+        <div class="log-desc">Fixed message duplication on slow networks.</div>
+        <span class="log-flag fix">Fix</span>
+      </div>
+      <div class="log-card">
+        <span class="log-icon">📚</span>
+        <div class="log-title">Study Hub</div>
+        <div class="log-desc">PDF viewer no longer crashes on large files.</div>
+        <span class="log-flag fix">Fix</span>
+      </div>
+      <div class="log-card">
+        <span class="log-icon">🧑</span>
+        <div class="log-title">Profile photos</div>
+        <div class="log-desc">Upload failing on some Android devices, fixed.</div>
+        <span class="log-flag fix">Fix</span>
       </div>
     </div>
   </div>
 
   <div class="quote">
     <div class="quote-mark">"</div>
-    <div class="quote-text">Every Sunday is a clean slate. Show up Monday already ahead.</div>
-    <div class="quote-attr">— UNILIFE TEAM</div>
+    <div class="quote-text">We're not shipping features. We're building the app your campus actually runs on.</div>
+    <div class="quote-attr">— UNILIFE ENGINEERING TEAM</div>
   </div>
 
   <div class="closing">
     <div class="kicker" style="text-align:center">READY WHEN YOU ARE</div>
-    <div class="h2">Start the week on UniLife.</div>
-    <div class="p">Whether you're new to the app or just updating for the Play Store release, everything's one tap away.</div>
-    <a href="https://www.unilife.com.ng/download" class="btn">Get the app</a>
+    <div class="h2">Go see what's new.</div>
+    <div class="p">Live now on the App Store and Google Play. No invite code needed — just open the app.</div>
+    <a href="https://www.unilife.com.ng/download" class="btn">Download update</a>
     <div style="height:14px"></div>
-    <a href="https://www.unilife.com.ng" class="btn-outline">See what's new</a>
+    <a href="https://www.unilife.com.ng" class="btn-outline">See release notes</a>
   </div>
 
   <div class="footer">
@@ -272,8 +274,7 @@
     <div class="footer-rule"></div>
     <div class="footer-legal">
       You're getting this because you're a registered UniLife user.<br>
-      UniLife · Nigeria · <a href="https://www.unilife.com.ng/policy">Privacy Policy</a> · <a href="https://www.unilife.com.ng/terms">Terms</a><br>
-      © {{YEAR}} UniLife Platform. Built by students, for students.
+      UniLife · Nigeria · <a href="https://www.unilife.com.ng/policy">Privacy Policy</a> · <a href="https://www.unilife.com.ng/terms">Terms</a>
     </div>
     <div class="footer-unsub" style="margin-top:10px"><a href="#">Unsubscribe</a></div>
   </div>
