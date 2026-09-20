@@ -37,8 +37,8 @@ Two things make it more than a for-loop over a mailing list:
 ## Quick start
 
 ```bash
-git clone https://github.com/UniLife-Platfrom/marketing-engine.git
-cd marketing-engine
+git clone https://github.com/UniLife-Platform/Marketing-Engine.git
+cd Marketing-Engine
 npm install
 
 cp .env.example .env   # then fill it in — see "Secrets and environment"
@@ -231,49 +231,85 @@ from Actions instead.
 
 **Actions → Deploy Automated UniLife Campaigns → Run workflow.**
 
-Every prompt the CLI asks has an input here:
-
 | Input | Does what |
 |---|---|
-| `campaign` | Which folder to send. `auto` routes by today's date. |
-| `template_file` | Ad-hoc `.html` from `/emails`. Needs `campaign` set to the template option. |
-| `subject` | Override the campaign's subject. Blank keeps it. |
-| `audience` | All six, matching `emailUtils.js`. |
+| `campaign` | Dropdown. A folder name, or `auto` / `other` / `template`. |
+| `audience` | Dropdown. All six from `emailUtils.js`. |
+| `dry_run` | Checkbox. Stop after the test email; never reach the send job. |
 | `university` | Only read when `audience = specific_uni`. |
-| `campaign_key` | Blank = the dated default. Set it to resume or to force a re-send. |
-| `mode` | `preview` resolves the audience and reports; `send` delivers. |
-| `dry_run` | When sending: deliver to `TEST_EMAIL` only. |
+| `campaign_key` | Blank = the period default. Set it to resume, or to force a re-send. |
+| `subject` | Override the subject. Blank keeps the campaign's own. |
+| `campaign_other` | Folder name, when `campaign = other`. |
+| `template_file` | File in `/emails`, when `campaign = template`. |
 
-### Two independent brakes
+The first three are what you touch on a normal run; the rest are exceptions,
+which is why they're ordered that way in the form. Eight inputs against
+GitHub's limit of ten, so there are two slots left.
 
-`mode` and `dry_run` are not the same thing, and it's worth knowing which you
-want:
+### The campaign dropdown
 
-- **`mode: preview`** — nothing is sent at all. You get a job summary with the
-  rendered subject line, the exact recipient count, the first few addresses, how
-  many are already marked sent under this key, and a live university breakdown.
-  This is the safe default.
-- **`dry_run: true`** — a real send, real SMTP, but the audience is forced to
-  `test`, so only you get it. This is how you check that the email *renders*.
+`campaign` is a `type: choice`, so it renders as a real dropdown rather than a
+text box you have to spell correctly. Three of its values are modes, not
+folders:
 
-The usual sequence for a big send is preview → dry run → live.
+- **`auto`** — route by today's Lagos date (the scheduled behaviour).
+- **`other`** — a folder that exists but isn't in the list yet; name it in
+  `campaign_other`.
+- **`template`** — a raw `.html` from `/emails`; name it in `template_file`.
+
+The trade-off with a dropdown is that it's a static list, so a new campaign
+folder is invisible in the UI until someone edits the workflow. Two things blunt
+that: `other` means a missing entry is an annoyance rather than a blocker, and
+the `route` step diffs `/campaigns` against the dropdown on every run and emits
+a warning naming any folder that's missing. It can't rot silently.
+
+### One-time setup: the approval gate
+
+The `send` job is pinned to a GitHub Environment named `production`. **Create it
+and add required reviewers** — Settings → Environments → New environment →
+`production` → tick *Required reviewers*. Until you do, the environment resolves
+as unprotected and the send job runs with no gate at all, which removes the
+entire point of the two-stage design.
+
+### How a run unfolds
+
+**Stage 1 — `preview`** always runs, and does four things:
+
+1. Routes to a campaign and picks the send-log key.
+2. Validates everything a send would otherwise only discover mid-flight: that
+   the campaign folder exists, that the audience is one `emailUtils.js` actually
+   implements, and that `specific_uni` came with a university.
+3. Resolves the **real** audience against Supabase and writes the numbers to the
+   job summary — total size, how many are already marked sent under this key, and
+   how many would actually be emailed, with a time estimate.
+4. Sends one test email to `TEST_EMAIL` with `DRY_RUN=true`, which forces the
+   test-only audience and bypasses the ledger, so a preview never burns a key.
+
+**Stage 2 — `send`** then waits on a human. It's skipped entirely when
+`dry_run` is on, when the audience is `test`, or when the preview found nobody
+left to email under that key.
+
+The split matters: the test email tells you *what* goes out, the summary tells
+you *who and how many*. You need both before approving. Approving on the test
+email alone is approving blind — it looks identical whether the real audience is
+6 people or 450.
 
 ### The date router
 
-`campaign: auto` picks by the Lagos date: Dec 25 → `christmas`, Jan 1 →
-`newYear`, any other 1st → `newMonth`. On a manual run, if today matches none of
-those, the workflow **fails** rather than guessing. The previous version silently
-fell back to `newMonth`, which meant a manual `auto` on the 14th would have
-mailed everyone a "Welcome to October!" greeting.
+With `campaign` left blank, it picks by the Lagos date: Dec 25 → `christmas`,
+Jan 1 → `newYear`, any other 1st → `newMonth`. Anything else **fails** rather
+than guessing. Keys are fixed per period (`newMonth-2026-10`, not a bare date),
+so re-running a month later resumes that period instead of re-sending it.
 
-Scheduled runs (the 1st of each month, and Dec 25, both at 07:00 UTC / 08:00
-Lagos) are always live, audience `all`, no dry run.
+Lagos time rather than UTC, matching `send.js`'s own default key — under UTC, a
+manual run at 00:30 Lagos on the 1st is still 23:30 UTC on the 31st, and the
+router would have refused.
 
 ### What you get back
 
-The job summary shows the plan before the send and the result after: sent,
-failed, skipped, and — if it failed — the exact `campaign_key` to re-run with to
-resume. The full log is uploaded as a build artifact and kept 30 days.
+Two job summaries: the plan before, the result after. The full send log is
+uploaded as a build artifact, kept 30 days. If the send fails partway, the
+summary names the exact `campaign_key` to re-run with to resume.
 
 ---
 
@@ -288,9 +324,9 @@ resume. The full log is uploaded as a build artifact and kept 30 days.
 5. Add `blackFriday` to the `campaign` dropdown options in
    `.github/workflows/run-campaign.yml`.
 
-Step 5 is the one that's easy to forget. The workflow validates the folder
-exists at runtime, so a missing dropdown entry fails loudly rather than sending
-the wrong thing — but you still can't pick it from the UI until you add it.
+Until you do step 5 you can still send it — pick `campaign = other` and type
+the folder name into `campaign_other`. The workflow will warn on every run that
+the folder is missing from the dropdown, so it won't be forgotten quietly.
 
 If your campaign needs extra images, copy the `examPrep` pattern: put files in
 `public/images/`, build the attachment list with a `fs.existsSync` filter so a
@@ -404,7 +440,7 @@ double-sending. Fix the database issue, then re-run with the **same**
 `campaign_key` — everyone already delivered is skipped.
 
 **"No valid recipients identified. Aborting."**
-The audience resolved to zero. Run `mode: preview` to see the live counts. Common
+The audience resolved to zero. The preview job's summary shows the live counts. Common
 cause: a `specific_uni` string that doesn't match anything.
 
 **"Invalid login" from Gmail.**
@@ -442,5 +478,6 @@ Honest list of what's missing, roughly in the order worth fixing:
    speed up a small send.
 6. **Failed rows are never retried automatically.** A `failed` row means the next
    run *will* pick them up — but only if you remember to re-run with the same key.
-7. **No `.env.example`.** New contributors have to read `send.js` to learn which
-   variables exist.
+7. **The `production` environment must exist with required reviewers**, or the
+   approval gate silently does nothing. Nothing in the repo can enforce this —
+   it's a GitHub setting. Check it now if you haven't.

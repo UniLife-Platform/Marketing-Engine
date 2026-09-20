@@ -19,43 +19,62 @@ on:
 
   workflow_dispatch:
     inputs:
+      # Ordered by how often you touch them: the first three are every run,
+      # the rest are exceptions. Descriptions are kept short on purpose --
+      # the Run workflow panel is narrow and scrolls badly with long text.
       campaign:
-        description: 'Campaign folder to send (campaigns/<name>/main.js). Leave blank for auto-date routing, or to use template_file instead.'
-        required: false
-        default: ''
-      campaign_key:
-        description: 'Send-log key. SAME key = resume (skips anyone already sent). NEW key = fresh send. Blank = campaign name + period.'
-        required: false
-        default: ''
-      template_file:
-        description: 'Ad-hoc: an .html file in /emails to send directly (only used if "campaign" is blank).'
-        required: false
-        default: ''
-      subject:
-        description: 'Subject override. Required if template_file is set; otherwise blank keeps the campaign''s own subject. Supports {{FIRST_NAME}}.'
-        required: false
-        default: ''
-      audience:
-        description: 'Who to send to. Must match an audience implemented in emailUtils.js.'
-        required: false
-        default: 'all'
+        description: 'Which campaign. auto = route by date.'
+        required: true
+        default: 'auto'
         type: choice
         options:
-          - all            # confirmed + unconfirmed (carries bounce risk)
-          - test           # TEST_EMAIL only, never written to the send log
-          - confirmed      # email_confirmed = true
-          - unconfirmed    # verification nudges
-          - specific_uni   # requires `university` below
-          - dormant        # last_seen older than 30 days
-      university:
-        description: 'University name (only used if audience is "specific_uni"). Partial match is fine ("Olabisi" finds OOU).'
-        required: false
-        default: ''
+          - auto            # pick by today's Lagos date
+          - newMonth
+          - newYear
+          - christmas
+          - examPrep
+          - happySunday
+          - oouChallenge
+          - update
+          - other           # a folder not listed yet -> fill campaign_other
+          - template        # raw .html from /emails -> fill template_file
+      audience:
+        description: 'Who receives it.'
+        required: true
+        default: 'test'
+        type: choice
+        options:
+          - test            # TEST_EMAIL only, never logged
+          - all             # confirmed + unconfirmed (bounce risk)
+          - confirmed
+          - unconfirmed
+          - specific_uni    # needs university below
+          - dormant         # 30+ days inactive
       dry_run:
-        description: 'Preview only: send the test email to TEST_EMAIL and stop (no real send).'
+        description: 'Preview only: stop after the test email.'
         required: false
         default: true
         type: boolean
+      university:
+        description: 'Only if audience = specific_uni. Partial ok.'
+        required: false
+        default: ''
+      campaign_key:
+        description: 'Blank = auto. Same key resumes, new key resends.'
+        required: false
+        default: ''
+      subject:
+        description: 'Subject override. Blank = campaign default.'
+        required: false
+        default: ''
+      campaign_other:
+        description: 'Folder name, if campaign = other.'
+        required: false
+        default: ''
+      template_file:
+        description: 'File in /emails, if campaign = template.'
+        required: false
+        default: ''
 
 concurrency:
   group: unilife-campaigns
@@ -121,6 +140,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           MANUAL_CAMPAIGN: ${{ inputs.campaign }}
+          MANUAL_CAMPAIGN_OTHER: ${{ inputs.campaign_other }}
           MANUAL_TEMPLATE_FILE: ${{ inputs.template_file }}
           MANUAL_KEY: ${{ inputs.campaign_key }}
           MANUAL_SUBJECT: ${{ inputs.subject }}
@@ -139,13 +159,48 @@ jobs:
           AUDIENCE="${MANUAL_AUDIENCE:-all}"
           UNIVERSITY="${MANUAL_UNIVERSITY:-}"
 
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "${MANUAL_CAMPAIGN:-}" ]; then
-            CAMPAIGN="${MANUAL_CAMPAIGN:-}"
-            KEY="${MANUAL_KEY:-$CAMPAIGN-$TODAY}"
+          # ------------------------------------------------------------------
+          # The campaign input is a dropdown now, so it is never blank. Three
+          # of its values are modes rather than folder names:
+          #   auto     -> fall through to date routing
+          #   other    -> a folder not in the dropdown yet, named in campaign_other
+          #   template -> a raw .html from /emails, named in template_file
+          # Everything else is a literal folder under /campaigns.
+          # ------------------------------------------------------------------
+          SELECTED=""
+          USE_TEMPLATE=0
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            case "${MANUAL_CAMPAIGN:-auto}" in
+              auto)
+                ;;
+              other)
+                SELECTED="${MANUAL_CAMPAIGN_OTHER:-}"
+                if [ -z "$SELECTED" ]; then
+                  echo "::error::campaign = 'other' but campaign_other is blank. Available folders:"
+                  ls -1 campaigns/
+                  exit 1
+                fi
+                ;;
+              template)
+                USE_TEMPLATE=1
+                ;;
+              *)
+                SELECTED="${MANUAL_CAMPAIGN}"
+                ;;
+            esac
+          fi
 
-          elif [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "${MANUAL_TEMPLATE_FILE:-}" ]; then
+          if [ "$USE_TEMPLATE" = "1" ]; then
             TEMPLATE_FILE="${MANUAL_TEMPLATE_FILE:-}"
+            if [ -z "$TEMPLATE_FILE" ]; then
+              echo "::error::campaign = 'template' but template_file is blank."
+              exit 1
+            fi
             KEY="${MANUAL_KEY:-template-$TEMPLATE_FILE-$TODAY}"
+
+          elif [ -n "$SELECTED" ]; then
+            CAMPAIGN="$SELECTED"
+            KEY="${MANUAL_KEY:-$CAMPAIGN-$TODAY}"
 
           else
             # Date routing (scheduled runs, or a manual run with nothing chosen).
@@ -156,7 +211,7 @@ jobs:
             elif [ "$DAY" = "01" ] && [ "$MONTH" = "01" ]; then CAMPAIGN="newYear";   KEY="newYear-$YEAR"
             elif [ "$DAY" = "01" ];                        then CAMPAIGN="newMonth";  KEY="newMonth-$YEAR-$MONTH"
             else
-              echo "::error::Unexpected date ($TODAY) for automatic routing. Refusing to guess a campaign. Pick one via 'campaign' or 'template_file'."
+              echo "::error::campaign = 'auto' but today ($TODAY, Lagos) is not the 1st or Dec 25. Refusing to guess. Pick a campaign from the dropdown instead."
               exit 1
             fi
             KEY="${MANUAL_KEY:-$KEY}"
@@ -204,6 +259,25 @@ jobs:
             echo "::warning::university=\"$UNIVERSITY\" ignored because audience is \"$AUDIENCE\"."
             UNIVERSITY=""
           fi
+
+          # ------------------------------------------------------------------
+          # Drift check. The dropdown is a static list, so a newly added
+          # campaign folder is invisible in the UI until someone edits this
+          # file. Rather than let that rot quietly, say so on every run. The
+          # 'other' option means a missing entry is an annoyance, not a
+          # blocker.
+          # ------------------------------------------------------------------
+          # tr collapses the newlines: the case match below is space-delimited,
+          # and a newline-separated list silently matches nothing.
+          DROPDOWN=" $(sed -n '/^      campaign:/,/^      audience:/p' .github/workflows/run-campaign.yml \
+                       | grep -oP '^\s+- \K[A-Za-z0-9_-]+' | tr '\n' ' ')"
+          for folder in $(ls -1 campaigns/ 2>/dev/null); do
+            [ -f "campaigns/$folder/main.js" ] || continue
+            case "$DROPDOWN" in
+              *" $folder "*) ;;
+              *) echo "::warning::campaigns/$folder is missing from the campaign dropdown. Add it to .github/workflows/run-campaign.yml so it can be picked directly." ;;
+            esac
+          done
 
           echo "Campaign=${CAMPAIGN:-<none>} Template=${TEMPLATE_FILE:-<none>} Key=$KEY Audience=$AUDIENCE"
           {
