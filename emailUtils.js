@@ -13,52 +13,138 @@ const ASSETS_DIR = path.join(__dirname, "public", "assets");
 
 // ==========================================
 // AUDIENCE RESOLUTION
-// audience: "test" | "all" | "specific_uni"
-// Returns [{ email, firstName, id }]
+// Reads from public.email_audience (sql/002_email_audience_view.sql),
+// a view that joins profiles with auth.users so email-confirmation
+// status is queryable — it isn't a profiles column. The view already
+// excludes banned/restricted users and rows with no email, so every
+// audience below just adds its own filter on top.
+//
+// "all" is literally everyone in the view — confirmed and unconfirmed
+// both. Note that ~361 of ~450 users have never confirmed their email
+// (auth.users.email_confirmed_at is null), so "all" still carries
+// bounce/spam-complaint risk on every send; "confirmed" is there if
+// you want to send without that risk, and "unconfirmed" if you want to
+// target only them (e.g. a "please verify your email" nudge).
+//
+// To add a new audience: add one entry to AUDIENCES. Each entry gets
+// the base (already-filtered) query and returns the query with its own
+// filter applied. send.js, the interactive CLI, and the workflow
+// dropdown should all list audience names by reading AUDIENCE_NAMES so
+// they can't drift out of sync with what's actually implemented here.
 // ==========================================
+// A diagnostic pass on the live data confirmed there's no reliable way
+// to recover a real university for profiles that never had one set:
+// universities.matric_pattern is unset everywhere and
+// verification_submissions is empty, so matric-number matching is a
+// dead end. This sentinel represents that "genuinely unknown" bucket
+// explicitly, rather than silently guessing (e.g. defaulting to OOU).
+const UNKNOWN_UNIVERSITY = "Unknown / not set";
+
+const AUDIENCES = {
+  all: (query) => query,
+
+  confirmed: (query) => query.eq("email_confirmed", true),
+
+  unconfirmed: (query) => query.eq("email_confirmed", false),
+
+  specific_uni: (query, university) => {
+    if (!university)
+      throw new Error("audience 'specific_uni' requires a university name.");
+    if (university === UNKNOWN_UNIVERSITY) {
+      return query.is("effective_university", null);
+    }
+    return query.ilike("effective_university", `%${university}%`);
+  },
+
+  dormant: (query) => {
+    const THIRTY_DAYS_AGO = new Date(
+      Date.now() - 30 * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    return query.lt("last_seen", THIRTY_DAYS_AGO);
+  },
+};
+
+const AUDIENCE_NAMES = Object.keys(AUDIENCES); // does not include "test", which is handled separately
+
+function rowToRecipient(row) {
+  const firstName =
+    row.full_name?.trim()?.split(" ")[0] || row.username?.trim() || "Student";
+  return { id: row.id, email: row.email, firstName };
+}
+
 async function getUsersForAudience(supabase, audience, university, testEmail) {
   if (audience === "test") {
-    if (!testEmail) throw new Error("TEST_EMAIL or EMAIL_USER must be set for test mode.");
+    if (!testEmail)
+      throw new Error("TEST_EMAIL or EMAIL_USER must be set for test mode.");
 
     const { data, error } = await supabase
-      .from("profiles")
-      .select("id, email, full_name, username, university")
+      .from("email_audience")
+      .select("id, email, full_name, username")
       .eq("email", testEmail);
 
     if (error) throw error;
 
     const row = data && data[0];
     if (!row) {
-      console.log(`⚠️  TEST_EMAIL (${testEmail}) has no matching row in profiles — sending with a placeholder name.`);
+      console.log(
+        `⚠️  TEST_EMAIL (${testEmail}) has no matching row in email_audience — sending with a placeholder name.`,
+      );
       return [{ email: testEmail, firstName: "Founder" }];
     }
-
-    const firstName = row.full_name?.trim()?.split(" ")[0] || row.username?.trim() || "Student";
-    return [{ id: row.id, email: row.email, firstName }];
+    return [rowToRecipient(row)];
   }
 
-  let query = supabase
-    .from("profiles")
-    .select("id, email, full_name, username, university")
-    .not("email", "is", null)
-    .or("is_banned.is.null,is_banned.eq.false")
-    .or("is_restricted.is.null,is_restricted.eq.false");
-
-  if (audience === "specific_uni") {
-    if (!university) throw new Error("audience 'specific_uni' requires a university name.");
-    query = query.ilike("university", `%${university}%`);
+  const applyAudience = AUDIENCES[audience];
+  if (!applyAudience) {
+    throw new Error(
+      `Unknown audience "${audience}". Known audiences: test, ${AUDIENCE_NAMES.join(", ")}`,
+    );
   }
 
-  const { data, error } = await query;
+  const baseQuery = supabase
+    .from("email_audience")
+    .select("id, email, full_name, username");
+  const { data, error } = await applyAudience(baseQuery, university);
   if (error) throw error;
 
   const map = new Map();
-  data.forEach((u) => {
-    if (!u.email || map.has(u.email)) return;
-    const firstName = u.full_name?.trim()?.split(" ")[0] || u.username?.trim() || "Student";
-    map.set(u.email, { id: u.id, email: u.email, firstName });
+  data.forEach((row) => {
+    if (!row.email || map.has(row.email)) return;
+    map.set(row.email, rowToRecipient(row));
   });
   return Array.from(map.values());
+}
+
+// ==========================================
+// UNIVERSITY BREAKDOWN
+// Powers the "specific_uni" picker: instead of typing a name and
+// hoping it matches, this shows every university actually present in
+// email_audience with a live recipient count, so you pick from what's
+// real rather than guessing spelling or whether anyone's even there.
+// Sorted by count descending.
+//
+// Rows with no university set are grouped under UNKNOWN_UNIVERSITY
+// rather than dropped or folded into a guess — see that constant's
+// comment for why. It shows up as its own selectable line so you can
+// consciously choose to target (or exclude) it, rather than it being
+// invisible.
+// ==========================================
+async function getUniversityBreakdown(supabase) {
+  const { data, error } = await supabase
+    .from("email_audience")
+    .select("effective_university");
+
+  if (error) throw error;
+
+  const counts = new Map();
+  data.forEach((row) => {
+    const uni = row.effective_university?.trim() || UNKNOWN_UNIVERSITY;
+    counts.set(uni, (counts.get(uni) || 0) + 1);
+  });
+
+  return Array.from(counts.entries())
+    .map(([university, count]) => ({ university, count }))
+    .sort((a, b) => b.count - a.count);
 }
 
 // ==========================================
@@ -66,7 +152,9 @@ async function getUsersForAudience(supabase, audience, university, testEmail) {
 // ==========================================
 function getAvailableTemplates() {
   if (!fs.existsSync(EMAILS_DIR)) {
-    throw new Error(`No /emails folder found at ${EMAILS_DIR}. Create it and drop your .html files inside.`);
+    throw new Error(
+      `No /emails folder found at ${EMAILS_DIR}. Create it and drop your .html files inside.`,
+    );
   }
   const files = fs.readdirSync(EMAILS_DIR).filter((f) => f.endsWith(".html"));
   if (files.length === 0) {
@@ -96,7 +184,9 @@ function filenameToSubject(filename) {
 // ==========================================
 function personalize(str, firstName) {
   const now = new Date();
-  const monthName = new Intl.DateTimeFormat("en-US", { month: "long" }).format(now);
+  const monthName = new Intl.DateTimeFormat("en-US", { month: "long" }).format(
+    now,
+  );
   const monthUpper = monthName.toUpperCase();
   const year = String(now.getFullYear());
 
@@ -134,7 +224,9 @@ function getLogoAttachment(filename = "UniLife.png", cid = "unilifeLogo") {
 module.exports = {
   EMAILS_DIR,
   ASSETS_DIR,
+  AUDIENCE_NAMES,
   getUsersForAudience,
+  getUniversityBreakdown,
   getAvailableTemplates,
   loadTemplate,
   filenameToLabel,

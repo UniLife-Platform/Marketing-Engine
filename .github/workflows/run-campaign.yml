@@ -1,9 +1,21 @@
 name: Deploy Automated UniLife Campaigns
 
+# Every run is two-stage:
+#   1. preview  -> resolves the audience, reports exactly how many real people
+#                  would be emailed, and sends ONE test email to TEST_EMAIL so
+#                  you can see what would go out.
+#   2. send     -> the real blast. It waits for a human to click "Approve"
+#                  (GitHub Environment "production" with required reviewers).
+# No approval = nothing is sent.
+#
+# SETUP REQUIRED (once): Settings -> Environments -> New environment named
+# "production" -> tick "Required reviewers" and add yourself. Without that,
+# the send job runs immediately with no gate, which defeats the design.
+
 on:
   schedule:
-    - cron: '0 7 1 * *'
-    - cron: '0 7 25 12 *'
+    - cron: '0 7 1 * *'     # 1st of every month, 07:00 UTC (08:00 Lagos)
+    - cron: '0 7 25 12 *'   # Dec 25, 07:00 UTC
 
   workflow_dispatch:
     inputs:
@@ -11,29 +23,36 @@ on:
         description: 'Campaign folder to send (campaigns/<name>/main.js). Leave blank for auto-date routing, or to use template_file instead.'
         required: false
         default: ''
+      campaign_key:
+        description: 'Send-log key. SAME key = resume (skips anyone already sent). NEW key = fresh send. Blank = campaign name + period.'
+        required: false
+        default: ''
       template_file:
         description: 'Ad-hoc: an .html file in /emails to send directly (only used if "campaign" is blank).'
         required: false
         default: ''
       subject:
-        description: 'Ad-hoc: subject line (required if template_file is set). Supports {{FIRST_NAME}}.'
+        description: 'Subject override. Required if template_file is set; otherwise blank keeps the campaign''s own subject. Supports {{FIRST_NAME}}.'
         required: false
         default: ''
       audience:
-        description: 'Who to send to.'
+        description: 'Who to send to. Must match an audience implemented in emailUtils.js.'
         required: false
         default: 'all'
         type: choice
         options:
-          - all
-          - test
-          - specific_uni
+          - all            # confirmed + unconfirmed (carries bounce risk)
+          - test           # TEST_EMAIL only, never written to the send log
+          - confirmed      # email_confirmed = true
+          - unconfirmed    # verification nudges
+          - specific_uni   # requires `university` below
+          - dormant        # last_seen older than 30 days
       university:
-        description: 'University name (only used if audience is "specific_uni").'
+        description: 'University name (only used if audience is "specific_uni"). Partial match is fine ("Olabisi" finds OOU).'
         required: false
         default: ''
       dry_run:
-        description: 'Send to TEST_EMAIL only instead of real recipients'
+        description: 'Preview only: send the test email to TEST_EMAIL and stop (no real send).'
         required: false
         default: true
         type: boolean
@@ -42,9 +61,26 @@ concurrency:
   group: unilife-campaigns
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
-  execute-delivery:
+  # ---------------------------------------------------------------------
+  # STAGE 1: decide what is being sent, report who would receive it,
+  #          and email a preview to yourself.
+  # ---------------------------------------------------------------------
+  preview:
+    name: Preview (test email to TEST_EMAIL)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      campaign: ${{ steps.route.outputs.campaign }}
+      template_file: ${{ steps.route.outputs.template_file }}
+      campaign_key: ${{ steps.route.outputs.campaign_key }}
+      audience: ${{ steps.route.outputs.audience }}
+      university: ${{ steps.route.outputs.university }}
+      recipients: ${{ steps.audience.outputs.recipients }}
+      remaining: ${{ steps.audience.outputs.remaining }}
 
     steps:
       - name: Checkout Source Assets
@@ -59,54 +95,384 @@ jobs:
       - name: Resolve Project Dependencies
         run: npm ci
 
-      - name: Route and Trigger Campaign
+      # Fail in ten seconds with a clear message rather than surfacing a
+      # missing secret as an opaque fetch error partway through a send.
+      - name: Verify secrets are present
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           EMAIL_USER: ${{ secrets.EMAIL_USER }}
           EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
           TEST_EMAIL: ${{ secrets.TEST_EMAIL }}
-          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY EMAIL_USER EMAIL_PASS; do
+            [ -n "${!name:-}" ] || missing+=("$name")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Missing repository secrets: ${missing[*]}"
+            exit 1
+          fi
+          [ -n "${TEST_EMAIL:-}" ] || echo "::warning::TEST_EMAIL unset — the preview will go to EMAIL_USER instead."
+
+      - name: Route campaign and pick the send-log key
+        id: route
+        env:
           EVENT_NAME: ${{ github.event_name }}
           MANUAL_CAMPAIGN: ${{ inputs.campaign }}
           MANUAL_TEMPLATE_FILE: ${{ inputs.template_file }}
+          MANUAL_KEY: ${{ inputs.campaign_key }}
           MANUAL_SUBJECT: ${{ inputs.subject }}
-          AUDIENCE: ${{ inputs.audience || 'all' }}
-          UNIVERSITY: ${{ inputs.university }}
+          MANUAL_AUDIENCE: ${{ inputs.audience }}
+          MANUAL_UNIVERSITY: ${{ inputs.university }}
         run: |
           set -euo pipefail
 
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -z "$MANUAL_CAMPAIGN" ] && [ -n "$MANUAL_TEMPLATE_FILE" ]; then
-            echo "🚀 Ad-hoc send: template_file=$MANUAL_TEMPLATE_FILE (DRY_RUN=$DRY_RUN)"
-            TEMPLATE_FILE="$MANUAL_TEMPLATE_FILE" SUBJECT="$MANUAL_SUBJECT" node send.js
-            exit 0
-          fi
+          # send.js keys its default off Africa/Lagos, so the routing below
+          # does too. Under UTC, a manual run at 00:30 Lagos on the 1st is
+          # still 23:30 UTC on the 31st, and the date router would refuse.
+          TODAY=$(TZ=Africa/Lagos date +%F)
+          CAMPAIGN=""
+          TEMPLATE_FILE=""
+          KEY=""
+          AUDIENCE="${MANUAL_AUDIENCE:-all}"
+          UNIVERSITY="${MANUAL_UNIVERSITY:-}"
 
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$MANUAL_CAMPAIGN" ]; then
-            CAMPAIGN="$MANUAL_CAMPAIGN"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "${MANUAL_CAMPAIGN:-}" ]; then
+            CAMPAIGN="${MANUAL_CAMPAIGN:-}"
+            KEY="${MANUAL_KEY:-$CAMPAIGN-$TODAY}"
+
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "${MANUAL_TEMPLATE_FILE:-}" ]; then
+            TEMPLATE_FILE="${MANUAL_TEMPLATE_FILE:-}"
+            KEY="${MANUAL_KEY:-template-$TEMPLATE_FILE-$TODAY}"
+
           else
-            DAY=$(date -u +%d)
-            MONTH=$(date -u +%m)
-
-            if [ "$DAY" = "25" ] && [ "$MONTH" = "12" ]; then
-              CAMPAIGN="christmas"
-            elif [ "$DAY" = "01" ] && [ "$MONTH" = "01" ]; then
-              CAMPAIGN="newYear"
-            elif [ "$DAY" = "01" ]; then
-              CAMPAIGN="newMonth"
+            # Date routing (scheduled runs, or a manual run with nothing chosen).
+            # Keys are fixed per period so a re-run of the same period RESUMES
+            # instead of re-sending, even if it happens a day later.
+            DAY=$(TZ=Africa/Lagos date +%d); MONTH=$(TZ=Africa/Lagos date +%m); YEAR=$(TZ=Africa/Lagos date +%Y)
+            if   [ "$DAY" = "25" ] && [ "$MONTH" = "12" ]; then CAMPAIGN="christmas"; KEY="christmas-$YEAR"
+            elif [ "$DAY" = "01" ] && [ "$MONTH" = "01" ]; then CAMPAIGN="newYear";   KEY="newYear-$YEAR"
+            elif [ "$DAY" = "01" ];                        then CAMPAIGN="newMonth";  KEY="newMonth-$YEAR-$MONTH"
             else
-              echo "⚠️ Ran outside an expected date window. Defensively falling back to newMonth."
-              CAMPAIGN="newMonth"
+              echo "::error::Unexpected date ($TODAY) for automatic routing. Refusing to guess a campaign. Pick one via 'campaign' or 'template_file'."
+              exit 1
             fi
+            KEY="${MANUAL_KEY:-$KEY}"
           fi
 
-          # Campaigns are now FOLDERS: campaigns/<name>/main.js
-          if [ ! -f "campaigns/${CAMPAIGN}/main.js" ]; then
-            echo "❌ No campaign found at campaigns/${CAMPAIGN}/main.js"
-            echo "   Available campaigns:"
+          # Inputs are free text: only allow safe characters before they touch anything.
+          [[ "$CAMPAIGN"      =~ ^[A-Za-z0-9_-]*$ ]]      || { echo "::error::Invalid campaign name."; exit 1; }
+          [[ "$TEMPLATE_FILE" =~ ^[A-Za-z0-9_.-]*$ ]]     || { echo "::error::Invalid template file name."; exit 1; }
+          [[ "$KEY"           =~ ^[A-Za-z0-9_.:-]+$ ]]    || { echo "::error::Invalid campaign_key (letters, numbers, _ . : - only)."; exit 1; }
+
+          if [ -n "$CAMPAIGN" ] && [ ! -f "campaigns/${CAMPAIGN}/main.js" ]; then
+            echo "::error::No campaign found at campaigns/${CAMPAIGN}/main.js. Available:"
             ls campaigns/
             exit 1
           fi
+          if [ -n "$TEMPLATE_FILE" ] && [ ! -f "emails/${TEMPLATE_FILE}" ]; then
+            echo "::error::No template found at emails/${TEMPLATE_FILE}."
+            echo "Note: emailUtils.js reads raw templates from an /emails folder, which is not currently in this repo."
+            exit 1
+          fi
+          # send.js enforces this too, but only once it is already sending.
+          if [ -n "$TEMPLATE_FILE" ] && [ -z "${MANUAL_SUBJECT:-}" ]; then
+            echo "::error::A subject is required when sending a raw template."
+            exit 1
+          fi
 
-          echo "🚀 Dynamic Router selected campaign: $CAMPAIGN (DRY_RUN=$DRY_RUN)"
-          CAMPAIGN="$CAMPAIGN" node send.js
+          # ------------------------------------------------------------------
+          # Audience validation. This previously happened nowhere, so a
+          # specific_uni run with a blank university sailed through preview,
+          # waited for a reviewer to approve, and only THEN crashed inside
+          # emailUtils. Validated here against what the code actually
+          # implements, so the dropdown can never drift ahead of the code.
+          # ------------------------------------------------------------------
+          VALID_AUDIENCES="$(node -e 'console.log(["test",...require("./emailUtils").AUDIENCE_NAMES].join(" "))')"
+          case " $VALID_AUDIENCES " in
+            *" $AUDIENCE "*) ;;
+            *) echo "::error::Unknown audience \"$AUDIENCE\". emailUtils.js implements: $VALID_AUDIENCES"; exit 1 ;;
+          esac
+
+          if [ "$AUDIENCE" = "specific_uni" ] && [ -z "$UNIVERSITY" ]; then
+            echo "::error::audience 'specific_uni' requires a university name."
+            exit 1
+          fi
+          if [ "$AUDIENCE" != "specific_uni" ] && [ -n "$UNIVERSITY" ]; then
+            echo "::warning::university=\"$UNIVERSITY\" ignored because audience is \"$AUDIENCE\"."
+            UNIVERSITY=""
+          fi
+
+          echo "Campaign=${CAMPAIGN:-<none>} Template=${TEMPLATE_FILE:-<none>} Key=$KEY Audience=$AUDIENCE"
+          {
+            echo "campaign=$CAMPAIGN"
+            echo "template_file=$TEMPLATE_FILE"
+            echo "campaign_key=$KEY"
+            echo "audience=$AUDIENCE"
+            echo "university=$UNIVERSITY"
+          } >> "$GITHUB_OUTPUT"
+
+      # --------------------------------------------------------------------
+      # The number the approver actually needs. The test email shows WHAT
+      # goes out; this shows WHO and HOW MANY. Approving without it is
+      # approving blind. Uses the same emailUtils functions send.js uses, so
+      # the count here is the count send.js will resolve.
+      # --------------------------------------------------------------------
+      - name: Resolve real audience size
+        id: audience
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TEST_EMAIL: ${{ secrets.TEST_EMAIL }}
+          EMAIL_USER: ${{ secrets.EMAIL_USER }}
+          AUDIENCE: ${{ steps.route.outputs.audience }}
+          UNIVERSITY: ${{ steps.route.outputs.university }}
+          CAMPAIGN: ${{ steps.route.outputs.campaign }}
+          TEMPLATE_FILE: ${{ steps.route.outputs.template_file }}
+          SUBJECT: ${{ inputs.subject }}
+          CAMPAIGN_KEY: ${{ steps.route.outputs.campaign_key }}
+          WILL_SEND: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) && steps.route.outputs.audience != 'test' }}
+        run: |
+          set -euo pipefail
+          # Written to the repo root, not /tmp: require() resolves relative to
+          # the script's own directory, so "./emailUtils" only works from here.
+          cat > .audience-check.js <<'CHECK'
+          require("@dotenvx/dotenvx").config();
+          const fs = require("fs");
+          const { createClient } = require("@supabase/supabase-js");
+          const { getUsersForAudience, getUniversityBreakdown, personalize } = require("./emailUtils");
+
+          const supabase = createClient(
+            process.env.SUPABASE_URL,
+            process.env.SUPABASE_SERVICE_ROLE_KEY
+          );
+
+          const out = [];
+          const log = (l) => { console.log(l); out.push(l); };
+          const flush = () => {
+            if (process.env.GITHUB_STEP_SUMMARY) {
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, out.join("\n") + "\n");
+            }
+          };
+          const setOutputs = (recipients, remaining) => {
+            if (process.env.GITHUB_OUTPUT) {
+              fs.appendFileSync(
+                process.env.GITHUB_OUTPUT,
+                "recipients=" + recipients + "\nremaining=" + remaining + "\n"
+              );
+            }
+          };
+
+          (async () => {
+            const audience = process.env.AUDIENCE || "all";
+            const university = process.env.UNIVERSITY || null;
+            const key = process.env.CAMPAIGN_KEY;
+
+            let subject = process.env.SUBJECT || "";
+            if (!subject && process.env.CAMPAIGN) {
+              try { subject = require("./campaigns/" + process.env.CAMPAIGN + "/main.js").subject; }
+              catch (e) { subject = "(could not load campaign subject)"; }
+            }
+
+            const users = await getUsersForAudience(
+              supabase, audience, university,
+              process.env.TEST_EMAIL || process.env.EMAIL_USER
+            );
+
+            log("## Campaign plan");
+            log("");
+            log("| | |");
+            log("|---|---|");
+            log("| Source | `" + (process.env.CAMPAIGN
+              ? "campaigns/" + process.env.CAMPAIGN + "/main.js"
+              : "emails/" + process.env.TEMPLATE_FILE) + "` |");
+            log("| Subject | " + personalize(subject, "Ada") + " |");
+            log("| Audience | `" + audience + "`" + (university ? " - " + university : "") + " |");
+            log("| Send-log key | `" + key + "` |");
+            log("| **Audience size** | **" + users.length + "** |");
+
+            let remaining = users.length;
+            let logReadable = true;
+
+            if (audience !== "test") {
+              const already = new Set();
+              const pageSize = 1000;
+              for (let from = 0; ; from += pageSize) {
+                const { data, error } = await supabase
+                  .from("campaign_sends")
+                  .select("user_id")
+                  .eq("campaign_key", key)
+                  .eq("status", "sent")
+                  .order("user_id")
+                  .range(from, from + pageSize - 1);
+                if (error) {
+                  logReadable = false;
+                  log("| Send log | UNREADABLE: " + error.message + " |");
+                  break;
+                }
+                data.forEach((r) => already.add(r.user_id));
+                if (data.length < pageSize) break;
+              }
+              if (logReadable) {
+                remaining = users.filter((u) => !already.has(u.id)).length;
+                log("| Already sent under this key | " + (users.length - remaining) + " |");
+                log("| **Would be emailed now** | **" + remaining + "** |");
+              }
+            }
+
+            log("");
+            if (!logReadable) {
+              log("> A real send will **fail closed** on the send log. Check that `campaign_sends` exists before approving.");
+            } else if (remaining === 0) {
+              log("> **Nobody left to email.** The send job will be skipped.");
+            } else if (process.env.WILL_SEND === "true") {
+              const mins = Math.round((remaining * 10) / 60);
+              log("> **Approving the next job emails " + remaining + " real people.** (~" + mins + " min at the 10s pacing.)");
+              log("");
+              log("Sample: " + users.slice(0, 5).map((u) => u.email).join(", ") + (users.length > 5 ? ", ..." : ""));
+            } else {
+              log("> Preview only - the send job will not run.");
+            }
+
+            if (audience === "specific_uni") {
+              const breakdown = await getUniversityBreakdown(supabase);
+              log("");
+              log("<details><summary>University breakdown (live)</summary>");
+              log("");
+              log("| University | Recipients |");
+              log("|---|---|");
+              breakdown.forEach((b) => log("| " + b.university + " | " + b.count + " |"));
+              log("");
+              log("</details>");
+            }
+
+            setOutputs(users.length, remaining);
+            flush();
+          })().catch((err) => {
+            console.error("Audience check failed:", err.message);
+            out.push("## Audience check failed", "", "`" + err.message + "`");
+            flush();
+            process.exit(1);
+          });
+          CHECK
+          node .audience-check.js
+          rm -f .audience-check.js
+
+      - name: Send preview email to TEST_EMAIL
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          EMAIL_USER: ${{ secrets.EMAIL_USER }}
+          EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
+          TEST_EMAIL: ${{ secrets.TEST_EMAIL }}
+          DRY_RUN: 'true'                       # forces the test-only audience
+          CAMPAIGN: ${{ steps.route.outputs.campaign }}
+          TEMPLATE_FILE: ${{ steps.route.outputs.template_file }}
+          # send.js honours SUBJECT for campaigns too, not just raw templates.
+          # The old `template_file != '' && inputs.subject` guard silently
+          # discarded the override whenever a campaign folder was being sent.
+          SUBJECT: ${{ inputs.subject }}
+          CAMPAIGN_KEY: ${{ steps.route.outputs.campaign_key }}
+        run: |
+          set -euo pipefail
+          # send.js treats an empty-string env var as "not set" and would fall
+          # through to its interactive enquirer prompt, hanging forever on a
+          # runner with no TTY. Unset whatever we are not using.
+          [ -n "$CAMPAIGN" ] || unset CAMPAIGN
+          [ -n "$TEMPLATE_FILE" ] || unset TEMPLATE_FILE
+          [ -n "$SUBJECT" ] || unset SUBJECT
+          node send.js
+
+  # ---------------------------------------------------------------------
+  # STAGE 2: the real send. Pauses until a required reviewer approves.
+  # Skipped for preview-only runs (dry_run), for audience = test, and when
+  # the send log says there is nobody left to email under this key.
+  # ---------------------------------------------------------------------
+  send:
+    name: Send to real audience (needs approval)
+    needs: preview
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) && needs.preview.outputs.audience != 'test' && needs.preview.outputs.remaining != '0' }}
+    runs-on: ubuntu-latest
+    environment: production
+    # send.js sleeps 10s between recipients: ~450 recipients is ~75 minutes of
+    # pure waiting. Generous ceiling, but still kills a hung job well before
+    # GitHub's 6h default.
+    timeout-minutes: 300
+
+    steps:
+      - name: Checkout Source Assets
+        uses: actions/checkout@v4
+
+      - name: Initialize Node Environment
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Resolve Project Dependencies
+        run: npm ci
+
+      - name: Send campaign
+        id: send
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          EMAIL_USER: ${{ secrets.EMAIL_USER }}
+          EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
+          TEST_EMAIL: ${{ secrets.TEST_EMAIL }}
+          DRY_RUN: 'false'
+          CAMPAIGN: ${{ needs.preview.outputs.campaign }}
+          TEMPLATE_FILE: ${{ needs.preview.outputs.template_file }}
+          SUBJECT: ${{ inputs.subject }}
+          CAMPAIGN_KEY: ${{ needs.preview.outputs.campaign_key }}
+          AUDIENCE: ${{ needs.preview.outputs.audience }}
+          UNIVERSITY: ${{ needs.preview.outputs.university }}
+        run: |
+          set -euo pipefail
+          [ -n "$CAMPAIGN" ] || unset CAMPAIGN
+          [ -n "$TEMPLATE_FILE" ] || unset TEMPLATE_FILE
+          [ -n "$SUBJECT" ] || unset SUBJECT
+          [ -n "$UNIVERSITY" ] || unset UNIVERSITY
+
+          set +e
+          node send.js 2>&1 | tee /tmp/send.log
+          status=${PIPESTATUS[0]}
+          set -e
+
+          {
+            echo "sent=$(grep -oP 'Sent\s*:\s*\K[0-9]+' /tmp/send.log | tail -1 || echo 0)"
+            echo "failed=$(grep -oP 'Failed\s*:\s*\K[0-9]+' /tmp/send.log | tail -1 || echo 0)"
+            echo "skipped=$(grep -oP 'Skipped\s*:\s*\K[0-9]+' /tmp/send.log | tail -1 || echo 0)"
+          } >> "$GITHUB_OUTPUT"
+
+          exit $status
+
+      - name: Summarize result
+        if: always()
+        run: |
+          {
+            echo "## Send result"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Outcome | \`${{ steps.send.outcome }}\` |"
+            echo "| Sent | ${{ steps.send.outputs.sent || '-' }} |"
+            echo "| Failed | ${{ steps.send.outputs.failed || '-' }} |"
+            echo "| Skipped (already sent) | ${{ steps.send.outputs.skipped || '-' }} |"
+            echo ""
+            if [ "${{ steps.send.outcome }}" != "success" ]; then
+              echo "> Re-run this workflow with campaign_key \`${{ needs.preview.outputs.campaign_key }}\` to resume."
+              echo "> Everyone already marked \`sent\` is skipped, so nobody gets a duplicate."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload send log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: send-log-${{ needs.preview.outputs.campaign_key }}
+          path: /tmp/send.log
+          if-no-files-found: ignore
+          retention-days: 30

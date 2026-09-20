@@ -4,15 +4,26 @@ const path = require("path");
 const nodemailer = require("nodemailer");
 const { createClient } = require("@supabase/supabase-js");
 const {
-  getAvailableTemplates,
   loadTemplate,
-  filenameToLabel,
-  filenameToSubject,
   getUsersForAudience,
+  getUniversityBreakdown,
   personalize,
   htmlToText,
   getLogoAttachment,
+  AUDIENCE_NAMES,
 } = require("./emailUtils");
+
+// Labels shown in the interactive picker for audiences that need one.
+// Anything in AUDIENCE_NAMES without an entry here just shows its raw
+// name — so a newly-added audience in emailUtils.js still appears
+// here with no further changes needed.
+const AUDIENCE_LABELS = {
+  all: "🌍  Everyone (confirmed + unconfirmed emails)",
+  confirmed: "✅  Confirmed Emails Only",
+  unconfirmed: "📪  Unconfirmed Emails Only (verification nudges)",
+  specific_uni: "🏫  Specific University",
+  dormant: "💤  Dormant (30+ days inactive)",
+};
 
 const CAMPAIGNS_DIR = path.join(__dirname, "campaigns");
 
@@ -35,7 +46,63 @@ const transporter = nodemailer.createTransport({
 });
 
 // ==========================================
-// CORE SEND LOOP — unchanged from before.
+// SEND LOG (idempotency)
+// Every real (non-test) send is recorded in public.campaign_sends,
+// keyed by (campaign_key, user_id). Re-running with the SAME key skips
+// everyone already marked "sent", so a crash or a retry can never
+// double-email people. A NEW key means a brand-new send.
+// Table definition: sql/001_campaign_sends.sql
+// ==========================================
+function defaultCampaignKey(label) {
+  // en-CA formats as YYYY-MM-DD; Lagos date so the key matches your calendar.
+  const day = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Lagos",
+  }).format(new Date());
+  return `${label}-${day}`;
+}
+
+async function fetchSentUserIds(campaignKey) {
+  const sentIds = new Set();
+  const pageSize = 1000; // Supabase caps a response at 1,000 rows by default
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase
+      .from("campaign_sends")
+      .select("user_id")
+      .eq("campaign_key", campaignKey)
+      .eq("status", "sent")
+      .order("user_id")
+      .range(from, from + pageSize - 1);
+    if (error)
+      throw new Error(`Reading campaign_sends failed: ${error.message}`);
+    data.forEach((row) => sentIds.add(row.user_id));
+    if (data.length < pageSize) return sentIds;
+  }
+}
+
+async function recordSend(campaignKey, userId, status, errorMessage = null) {
+  const row = {
+    campaign_key: campaignKey,
+    user_id: userId,
+    status,
+    error: errorMessage ? String(errorMessage).slice(0, 500) : null,
+    updated_at: new Date().toISOString(),
+  };
+  let lastError;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const { error } = await supabase
+      .from("campaign_sends")
+      .upsert(row, { onConflict: "campaign_key,user_id" });
+    if (!error) return;
+    lastError = error;
+  }
+  throw new Error(
+    `Could not write to campaign_sends (${lastError.message}). Stopping so nobody ` +
+      `gets a duplicate; re-run with the same campaign key to resume.`,
+  );
+}
+
+// ==========================================
+// CORE SEND LOOP
 // ==========================================
 async function sendCampaign({
   subject,
@@ -45,6 +112,7 @@ async function sendCampaign({
   audience = "all",
   university = null,
   rateLimitMs = 10000,
+  campaignKey = null,
 }) {
   if (!subject) throw new Error("subject is required.");
   if (!html) throw new Error("html is required.");
@@ -69,6 +137,26 @@ async function sendCampaign({
     return { sent: 0, failed: 0 };
   }
 
+  // Real sends are tracked in the send log. Test / dry-run sends are NOT,
+  // so a preview to yourself never "uses up" a campaign key.
+  const useSendLog = effectiveAudience !== "test";
+  let recipients = targetUsers;
+  let skipped = 0;
+  if (useSendLog) {
+    if (!campaignKey)
+      throw new Error("campaignKey is required for non-test sends.");
+    const alreadySent = await fetchSentUserIds(campaignKey);
+    recipients = targetUsers.filter((u) => !alreadySent.has(u.id));
+    skipped = targetUsers.length - recipients.length;
+    console.log(
+      `🧾 Send log [${campaignKey}]: ${skipped} already sent, ${recipients.length} remaining.`,
+    );
+    if (recipients.length === 0) {
+      console.log("✅ Nothing left to send for this campaign key.");
+      return { sent: 0, failed: 0, skipped };
+    }
+  }
+
   // UniLife's own logo is embedded for every send by default, on top
   // of whatever attachments the campaign itself supplies (e.g. a
   // partner logo like OOU's).
@@ -79,14 +167,14 @@ async function sendCampaign({
     console.log(`🖼️  Embedding campaign attachment: ${a.filename}`),
   );
 
-  console.log(`\n🚀 Sending — ${targetUsers.length} recipient(s)...`);
+  console.log(`\n🚀 Sending — ${recipients.length} recipient(s)...`);
   console.log(`   Subject : ${subject}\n`);
 
   let sent = 0;
   let failed = 0;
 
-  for (let i = 0; i < targetUsers.length; i++) {
-    const target = targetUsers[i];
+  for (let i = 0; i < recipients.length; i++) {
+    const target = recipients[i];
 
     const personalizedSubject = personalize(subject, target.firstName);
     const personalizedHtml = personalize(html, target.firstName);
@@ -95,6 +183,7 @@ async function sendCampaign({
       target.firstName,
     );
 
+    let delivered = false;
     try {
       await transporter.sendMail({
         from: '"UniLife Campus" <unilife.edu.org@gmail.com>',
@@ -104,20 +193,34 @@ async function sendCampaign({
         text: personalizedText,
         attachments: finalAttachments,
       });
-
-      sent++;
-      console.log(
-        `  ✅ [${i + 1}/${targetUsers.length}] → ${target.email} (${target.firstName})`,
-      );
-
-      if (i < targetUsers.length - 1 && !dryRun) {
-        await new Promise((r) => setTimeout(r, rateLimitMs));
-      }
+      delivered = true;
     } catch (err) {
       failed++;
       console.error(
-        `  ❌ [${i + 1}/${targetUsers.length}] ✗ ${target.email} — ${err.message}`,
+        `  ❌ [${i + 1}/${recipients.length}] ✗ ${target.email} — ${err.message}`,
       );
+      // Best effort: a "failed" row lets the next run retry this person.
+      if (useSendLog) {
+        await recordSend(campaignKey, target.id, "failed", err.message).catch(
+          () => {},
+        );
+      }
+    }
+
+    if (delivered) {
+      sent++;
+      console.log(
+        `  ✅ [${i + 1}/${recipients.length}] → ${target.email} (${target.firstName})`,
+      );
+
+      // Deliberately OUTSIDE the try/catch above: if we can't record a
+      // successful send, stop the whole run (fail closed) rather than
+      // risk emailing this person again on a retry.
+      if (useSendLog) await recordSend(campaignKey, target.id, "sent");
+
+      if (i < recipients.length - 1 && !dryRun) {
+        await new Promise((r) => setTimeout(r, rateLimitMs));
+      }
     }
   }
 
@@ -125,9 +228,10 @@ async function sendCampaign({
   console.log(`🎉 Blast complete!`);
   console.log(`   Sent   : ${sent}`);
   console.log(`   Failed : ${failed}`);
+  if (skipped) console.log(`   Skipped : ${skipped} (already sent earlier)`);
   console.log("─────────────────────────────────\n");
 
-  return { sent, failed };
+  return { sent, failed, skipped };
 }
 
 // ==========================================
@@ -192,7 +296,11 @@ async function runNonInteractive() {
     );
   }
 
-  await sendCampaign({ ...content, audience, university });
+  const campaignKey =
+    process.env.CAMPAIGN_KEY ||
+    defaultCampaignKey(campaign || `template-${templateFile}`);
+
+  await sendCampaign({ ...content, audience, university, campaignKey });
 }
 
 // ==========================================
@@ -206,69 +314,28 @@ async function runInteractive() {
   console.log("║     🚀  UNILIFE COMMAND CENTER       ║");
   console.log("╚══════════════════════════════════════╝\n");
 
-  const { sourceType } = await prompt({
+  const campaigns = getAvailableCampaigns();
+  if (campaigns.length === 0)
+    throw new Error("No campaign folders found in /campaigns.");
+
+  const { selectedCampaign } = await prompt({
     type: "select",
-    name: "sourceType",
-    message: "What do you want to send?",
-    choices: [
-      {
-        name: "campaign",
-        message: "📦  A campaign folder (campaigns/<name>/main.js)",
-      },
-      { name: "raw", message: "📄  A raw template file (emails/*.html)" },
-    ],
+    name: "selectedCampaign",
+    message: "Which campaign do you want to send?",
+    choices: campaigns.map((c) => ({ name: c, message: `📦  ${c}` })),
   });
 
-  let content;
-  let sourceLabel;
+  const content = loadCampaignContent(selectedCampaign);
+  const sourceLabel = `campaigns/${selectedCampaign}/main.js`;
+  const sourceName = selectedCampaign;
 
-  if (sourceType === "campaign") {
-    const campaigns = getAvailableCampaigns();
-    if (campaigns.length === 0)
-      throw new Error("No campaign folders found in /campaigns.");
-
-    const { selectedCampaign } = await prompt({
-      type: "select",
-      name: "selectedCampaign",
-      message: "Which campaign?",
-      choices: campaigns.map((c) => ({ name: c, message: `📦  ${c}` })),
-    });
-
-    content = loadCampaignContent(selectedCampaign);
-    sourceLabel = `campaigns/${selectedCampaign}/main.js`;
-
-    const { subject } = await prompt({
-      type: "input",
-      name: "subject",
-      message: "Email subject line:",
-      initial: content.subject,
-    });
-    content.subject = subject.trim() || content.subject;
-  } else {
-    const templateFiles = getAvailableTemplates();
-
-    const { selectedFile } = await prompt({
-      type: "select",
-      name: "selectedFile",
-      message: "Which email template are we sending?",
-      choices: templateFiles.map((f) => ({
-        name: f,
-        message: `📄  ${filenameToLabel(f)}   (${f})`,
-      })),
-    });
-
-    const { subject } = await prompt({
-      type: "input",
-      name: "subject",
-      message: "Email subject line:",
-      initial: filenameToSubject(selectedFile),
-    });
-
-    if (!subject.trim()) throw new Error("Subject cannot be empty.");
-
-    content = loadRawTemplateContent(selectedFile, subject.trim());
-    sourceLabel = `emails/${selectedFile}`;
-  }
+  const { subject } = await prompt({
+    type: "input",
+    name: "subject",
+    message: "Email subject line:",
+    initial: content.subject,
+  });
+  content.subject = subject.trim() || content.subject;
 
   const { audience } = await prompt({
     type: "select",
@@ -276,26 +343,58 @@ async function runInteractive() {
     message: "Who is the target audience?",
     choices: [
       { name: "test", message: "🧪  Test Mode  (just my email)" },
-      { name: "all", message: "🌍  All Registered Users" },
-      { name: "specific_uni", message: "🏫  Specific University" },
+      ...AUDIENCE_NAMES.map((name) => ({
+        name,
+        message: AUDIENCE_LABELS[name] || name,
+      })),
     ],
   });
 
   let university = null;
   if (audience === "specific_uni") {
-    const { uni } = await prompt({
-      type: "input",
-      name: "uni",
-      message: "Enter university name (e.g. Olabisi Onabanjo University):",
+    console.log("\n🔍 Fetching university breakdown...");
+    const breakdown = await getUniversityBreakdown(supabase);
+    if (breakdown.length === 0) {
+      throw new Error(
+        "No schools found in email_audience — nobody has a school set.",
+      );
+    }
+
+    const { selectedSchool } = await prompt({
+      type: "select",
+      name: "selectedSchool",
+      message: "Which university?",
+      choices: breakdown.map(({ university: uniName, count }) => ({
+        name: uniName,
+        message: `🏫  ${uniName}  (${count} recipient${count === 1 ? "" : "s"})`,
+      })),
     });
-    university = uni.trim();
-    if (!university) throw new Error("University name cannot be empty.");
+
+    university = selectedSchool;
+  }
+
+  // Real sends are tracked in the send log under this key. Same key =
+  // resume (already-sent people are skipped). New key = fresh send.
+  let campaignKey = null;
+  if (audience !== "test") {
+    const answer = await prompt({
+      type: "input",
+      name: "campaignKey",
+      message:
+        "Campaign key (same = resume & skip already-sent, new = fresh send):",
+      initial: defaultCampaignKey(sourceName),
+    });
+    campaignKey = answer.campaignKey.trim();
+    if (!campaignKey) throw new Error("Campaign key cannot be empty.");
   }
 
   console.log("\n┌─────────────────────────────────────┐");
   console.log(`│  Source    : ${sourceLabel.padEnd(23)}│`);
   console.log(`│  Subject   : ${content.subject.slice(0, 23).padEnd(23)}│`);
   console.log(`│  Audience  : ${audience.padEnd(23)}│`);
+  console.log(
+    `│  Key       : ${(campaignKey || "(test - not logged)").slice(0, 23).padEnd(23)}│`,
+  );
   console.log("└─────────────────────────────────────┘");
 
   const { confirm } = await prompt({
@@ -310,7 +409,7 @@ async function runInteractive() {
     return;
   }
 
-  await sendCampaign({ ...content, audience, university });
+  await sendCampaign({ ...content, audience, university, campaignKey });
 }
 
 // ==========================================

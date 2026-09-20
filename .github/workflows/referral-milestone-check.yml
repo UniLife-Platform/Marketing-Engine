@@ -1,21 +1,47 @@
 name: Referral Milestone Watcher
 
+# =============================================================================
+# Polls the live referral count and emails ALERT_EMAIL only when a new
+# Unlock-the-Pot tier has just been crossed. Safe to run often: it records the
+# last tier it alerted on in public.campaign_state, so repeat runs no-op.
+#
+# Two bugs were fixed here versus the previous version:
+#   1. It ran `node campaigns/referralMilestoneCheck.js`. The script lives at
+#      the repo ROOT. Every single run crashed with MODULE_NOT_FOUND.
+#   2. The cron was '*/30 8 8-21 10 *'. Cron fields are
+#      minute hour day-of-month month day-of-week — so hour was pinned to 8,
+#      meaning it fired at 08:00 and 08:30 UTC only, twice a day, not "every
+#      30 minutes" as the comment claimed.
+# =============================================================================
+
 on:
   schedule:
-    # Every 30 minutes during the Unlock-the-Pot campaign window (Oct 8-21).
-    # GitHub cron is UTC — this runs all day; harmless outside the window
-    # since it just no-ops if no new milestone was crossed.
-    - cron: '*/30 8 8-21 10 *'
+    # Every 30 minutes, all day, Oct 8-21 (the campaign window).
+    # GitHub cron is UTC. Note that GitHub queues scheduled jobs on a
+    # best-effort basis and can delay them by 10+ minutes under load, so
+    # treat this as "roughly every half hour", not a guarantee.
+    - cron: '*/30 * 8-21 10 *'
 
-  workflow_dispatch: {} # manual "check now" button in the Actions tab
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Report the current tier in the job summary without emailing anyone or updating campaign_state.'
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: unilife-referral-milestone
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   check-milestone:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+
     steps:
       - uses: actions/checkout@v4
 
@@ -26,11 +52,80 @@ jobs:
 
       - run: npm ci
 
-      - name: Check referral milestones
+      - name: Preflight — verify secrets
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           EMAIL_USER: ${{ secrets.EMAIL_USER }}
           EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
-        run: node campaigns/referralMilestoneCheck.js
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY EMAIL_USER EMAIL_PASS; do
+            [ -n "${!name:-}" ] || missing+=("$name")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Missing repository secrets: ${missing[*]}"
+            exit 1
+          fi
+          if [ -z "${ALERT_EMAIL:-}" ]; then
+            echo "::warning::ALERT_EMAIL not set — milestone alerts will go to EMAIL_USER."
+          fi
+          # Fixed path: the script is at the repo root, not under /campaigns.
+          if [ ! -f referralMilestoneCheck.js ]; then
+            echo "::error::referralMilestoneCheck.js not found at the repo root."
+            exit 1
+          fi
+          echo "✅ Preflight passed."
+
+      - name: Check referral milestones
+        id: check
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          EMAIL_USER: ${{ secrets.EMAIL_USER }}
+          EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ "${DRY_RUN:-false}" = "true" ]; then
+            echo "🛡️  Dry run — reading the count only, no alert, no state write."
+            node -e '
+              const { createClient } = require("@supabase/supabase-js");
+              const fs = require("fs");
+              const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
+              (async () => {
+                const { count, error } = await supabase
+                  .from("referrals").select("*", { count: "exact", head: true }).eq("verified", true);
+                if (error) throw new Error(error.message);
+                const { data } = await supabase
+                  .from("campaign_state").select("value").eq("key", "referral_last_milestone").maybeSingle();
+                const lines = [
+                  "## 🔍 Referral dry run",
+                  "",
+                  `Verified referrals: **${count ?? 0}**`,
+                  `Last alerted tier: **${data ? data.value : "none"}**`,
+                  "",
+                  "_No email sent, no state written._",
+                ];
+                console.log(lines.join("\n"));
+                fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+              })().catch((e) => { console.error("❌", e.message); process.exit(1); });
+            '
+            exit 0
+          fi
+
+          node referralMilestoneCheck.js 2>&1 | tee /tmp/referral.log
+
+      - name: Summarize
+        if: always() && inputs.dry_run != true
+        run: |
+          {
+            echo "## 🏆 Referral milestone check"
+            echo ""
+            echo '```'
+            tail -20 /tmp/referral.log 2>/dev/null || echo "(no output captured)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
