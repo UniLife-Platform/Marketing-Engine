@@ -433,8 +433,16 @@ if (require.main === module) {
         console.log("\n🛑 Cancelled.\n");
       } else {
         console.error("\n❌ Error:", err.message);
-        process.exit(1);
+        process.exitCode = 1;
       }
+    } finally {
+      // `pool: true` keeps its socket open for reuse, which keeps Node's
+      // event loop alive with nothing left to do. Without this, the process
+      // doesn't exit on its own — it waits for Gmail to close the idle
+      // connection server-side, which is what the ~5 minute "hang" after
+      // "Blast complete!" actually was. .close() is safe to call even if no
+      // connection was ever opened (e.g. the 0-recipients early return).
+      transporter.close();
     }
   })();
 }
