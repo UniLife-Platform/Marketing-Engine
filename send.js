@@ -18,7 +18,7 @@ const CAMPAIGNS_DIR = path.join(__dirname, "campaigns");
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY
+  process.env.SUPABASE_SERVICE_ROLE_KEY,
 );
 
 const transporter = nodemailer.createTransport({
@@ -35,10 +35,7 @@ const transporter = nodemailer.createTransport({
 });
 
 // ==========================================
-// CORE SEND LOOP — the ONE place that talks to nodemailer / Supabase.
-// Every entry point below (GitHub Actions, local scripted runs, the
-// interactive CLI) funnels into this. Fix a bug here once, and it's
-// fixed everywhere — instead of three copies to keep in sync.
+// CORE SEND LOOP — unchanged from before.
 // ==========================================
 async function sendCampaign({
   subject,
@@ -52,18 +49,18 @@ async function sendCampaign({
   if (!subject) throw new Error("subject is required.");
   if (!html) throw new Error("html is required.");
 
-  // DRY_RUN always wins, regardless of what audience was requested —
-  // protects real users no matter which entry point is used.
   const dryRun = process.env.DRY_RUN === "true";
   const effectiveAudience = dryRun ? "test" : audience;
   if (dryRun) console.log("🛡️  DRY_RUN active — forcing test-only audience.");
 
-  console.log(`🔍 Resolving audience: ${effectiveAudience}${university ? ` (${university})` : ""}`);
+  console.log(
+    `🔍 Resolving audience: ${effectiveAudience}${university ? ` (${university})` : ""}`,
+  );
   const targetUsers = await getUsersForAudience(
     supabase,
     effectiveAudience,
     university,
-    process.env.TEST_EMAIL || process.env.EMAIL_USER
+    process.env.TEST_EMAIL || process.env.EMAIL_USER,
   );
 
   console.log(`👤 Target recipient pool size: ${targetUsers.length} user(s).`);
@@ -72,9 +69,15 @@ async function sendCampaign({
     return { sent: 0, failed: 0 };
   }
 
+  // UniLife's own logo is embedded for every send by default, on top
+  // of whatever attachments the campaign itself supplies (e.g. a
+  // partner logo like OOU's).
   const logo = getLogoAttachment();
   const finalAttachments = logo ? [logo, ...attachments] : attachments;
   if (logo) console.log(`🖼️  Embedding inline logo: ${logo.filename}`);
+  attachments.forEach((a) =>
+    console.log(`🖼️  Embedding campaign attachment: ${a.filename}`),
+  );
 
   console.log(`\n🚀 Sending — ${targetUsers.length} recipient(s)...`);
   console.log(`   Subject : ${subject}\n`);
@@ -87,7 +90,10 @@ async function sendCampaign({
 
     const personalizedSubject = personalize(subject, target.firstName);
     const personalizedHtml = personalize(html, target.firstName);
-    const personalizedText = personalize(text || htmlToText(html), target.firstName);
+    const personalizedText = personalize(
+      text || htmlToText(html),
+      target.firstName,
+    );
 
     try {
       await transporter.sendMail({
@@ -100,14 +106,18 @@ async function sendCampaign({
       });
 
       sent++;
-      console.log(`  ✅ [${i + 1}/${targetUsers.length}] → ${target.email} (${target.firstName})`);
+      console.log(
+        `  ✅ [${i + 1}/${targetUsers.length}] → ${target.email} (${target.firstName})`,
+      );
 
       if (i < targetUsers.length - 1 && !dryRun) {
         await new Promise((r) => setTimeout(r, rateLimitMs));
       }
     } catch (err) {
       failed++;
-      console.error(`  ❌ [${i + 1}/${targetUsers.length}] ✗ ${target.email} — ${err.message}`);
+      console.error(
+        `  ❌ [${i + 1}/${targetUsers.length}] ✗ ${target.email} — ${err.message}`,
+      );
     }
   }
 
@@ -122,41 +132,44 @@ async function sendCampaign({
 
 // ==========================================
 // CONTENT LOADERS
-// A "campaign" (campaigns/*.js) is a script that builds subject/html/text
-// itself (e.g. resolving month/year). A "raw template" is just an .html
-// file from /emails sent as-is, with a subject you supply.
+// A "campaign" is now a FOLDER: campaigns/<name>/main.js, which
+// require()'s its own colocated index.html however it likes (usually
+// via fs.readFileSync(path.join(__dirname, "index.html"))). A "raw
+// template" is unchanged — a standalone .html file from /emails, sent
+// as-is with a subject you supply, for one-off sends not worth a full
+// campaign folder.
 // ==========================================
 function loadCampaignContent(campaignName) {
-  const campaignPath = path.join(CAMPAIGNS_DIR, `${campaignName}.js`);
-  if (!fs.existsSync(campaignPath)) {
+  const mainPath = path.join(CAMPAIGNS_DIR, campaignName, "main.js");
+  if (!fs.existsSync(mainPath)) {
     throw new Error(
-      `No campaign found at campaigns/${campaignName}.js. Available: ${fs
-        .readdirSync(CAMPAIGNS_DIR)
-        .filter((f) => f.endsWith(".js"))
-        .map((f) => f.replace(".js", ""))
-        .join(", ")}`
+      `No campaign found at campaigns/${campaignName}/main.js. Available: ${getAvailableCampaigns().join(", ")}`,
     );
   }
-  const { subject, html, text, attachments } = require(campaignPath);
+  const { subject, html, text, attachments } = require(mainPath);
   return { subject, html, text, attachments: attachments || [] };
 }
 
 function loadRawTemplateContent(templateFile, subject) {
-  if (!subject) throw new Error("A subject is required when sending a raw template.");
+  if (!subject)
+    throw new Error("A subject is required when sending a raw template.");
   const html = loadTemplate(templateFile);
   return { subject, html, text: htmlToText(html), attachments: [] };
 }
 
 function getAvailableCampaigns() {
   if (!fs.existsSync(CAMPAIGNS_DIR)) return [];
-  return fs.readdirSync(CAMPAIGNS_DIR).filter((f) => f.endsWith(".js")).map((f) => f.replace(".js", ""));
+  return fs
+    .readdirSync(CAMPAIGNS_DIR, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .filter((entry) =>
+      fs.existsSync(path.join(CAMPAIGNS_DIR, entry.name, "main.js")),
+    )
+    .map((entry) => entry.name);
 }
 
 // ==========================================
 // NON-INTERACTIVE ENTRY
-// Used by GitHub Actions and any scripted local run: reads everything
-// from env vars (or a single CLI arg for backwards-compat with the old
-// `node trigger.js campaignName` usage), sends immediately, no prompts.
 // ==========================================
 async function runNonInteractive() {
   const campaign = process.env.CAMPAIGN || process.argv[2] || null;
@@ -169,13 +182,13 @@ async function runNonInteractive() {
   if (campaign) {
     console.log(`📡 Loading campaign: ${campaign}`);
     content = loadCampaignContent(campaign);
-    if (subjectOverride) content.subject = subjectOverride; // optional override
+    if (subjectOverride) content.subject = subjectOverride;
   } else if (templateFile) {
     console.log(`📄 Loading raw template: ${templateFile}`);
     content = loadRawTemplateContent(templateFile, subjectOverride);
   } else {
     throw new Error(
-      "Nothing to send. Set CAMPAIGN=<name> (campaigns/<name>.js), or TEMPLATE_FILE=<file.html> plus SUBJECT=<text>."
+      "Nothing to send. Set CAMPAIGN=<name> (campaigns/<name>/main.js), or TEMPLATE_FILE=<file.html> plus SUBJECT=<text>.",
     );
   }
 
@@ -184,9 +197,6 @@ async function runNonInteractive() {
 
 // ==========================================
 // INTERACTIVE ENTRY
-// Used when you just run `node send.js` locally with no env vars set —
-// e.g. to test a campaign or a one-off template before wiring it into
-// the schedule.
 // ==========================================
 async function runInteractive() {
   const { prompt } = require("enquirer");
@@ -201,7 +211,10 @@ async function runInteractive() {
     name: "sourceType",
     message: "What do you want to send?",
     choices: [
-      { name: "campaign", message: "📦  A campaign script (campaigns/*.js)" },
+      {
+        name: "campaign",
+        message: "📦  A campaign folder (campaigns/<name>/main.js)",
+      },
       { name: "raw", message: "📄  A raw template file (emails/*.html)" },
     ],
   });
@@ -211,7 +224,8 @@ async function runInteractive() {
 
   if (sourceType === "campaign") {
     const campaigns = getAvailableCampaigns();
-    if (campaigns.length === 0) throw new Error("No campaign scripts found in /campaigns.");
+    if (campaigns.length === 0)
+      throw new Error("No campaign folders found in /campaigns.");
 
     const { selectedCampaign } = await prompt({
       type: "select",
@@ -221,7 +235,7 @@ async function runInteractive() {
     });
 
     content = loadCampaignContent(selectedCampaign);
-    sourceLabel = `campaigns/${selectedCampaign}.js`;
+    sourceLabel = `campaigns/${selectedCampaign}/main.js`;
 
     const { subject } = await prompt({
       type: "input",
@@ -237,7 +251,10 @@ async function runInteractive() {
       type: "select",
       name: "selectedFile",
       message: "Which email template are we sending?",
-      choices: templateFiles.map((f) => ({ name: f, message: `📄  ${filenameToLabel(f)}   (${f})` })),
+      choices: templateFiles.map((f) => ({
+        name: f,
+        message: `📄  ${filenameToLabel(f)}   (${f})`,
+      })),
     });
 
     const { subject } = await prompt({
@@ -298,14 +315,14 @@ async function runInteractive() {
 
 // ==========================================
 // ROUTER
-// Non-interactive whenever GitHub Actions (or a scripted local run)
-// supplies CAMPAIGN / TEMPLATE_FILE via env vars, or a campaign name is
-// passed as a bare CLI arg (`node send.js examPrep`, matching the old
-// trigger.js usage). Otherwise, drop into the interactive CLI.
 // ==========================================
 if (require.main === module) {
   (async () => {
-    const hasNonInteractiveInputs = !!(process.env.CAMPAIGN || process.env.TEMPLATE_FILE || process.argv[2]);
+    const hasNonInteractiveInputs = !!(
+      process.env.CAMPAIGN ||
+      process.env.TEMPLATE_FILE ||
+      process.argv[2]
+    );
     try {
       if (hasNonInteractiveInputs) {
         await runNonInteractive();
@@ -323,4 +340,9 @@ if (require.main === module) {
   })();
 }
 
-module.exports = { sendCampaign, loadCampaignContent, loadRawTemplateContent };
+module.exports = {
+  sendCampaign,
+  loadCampaignContent,
+  loadRawTemplateContent,
+  getAvailableCampaigns,
+};

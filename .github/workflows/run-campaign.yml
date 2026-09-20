@@ -2,20 +2,13 @@ name: Deploy Automated UniLife Campaigns
 
 on:
   schedule:
-    # Schedule 1: 7:00 AM UTC (8:00 AM Lagos Time) on the 1st of every month
     - cron: '0 7 1 * *'
-
-    # Schedule 2: 7:00 AM UTC (8:00 AM Lagos Time) on the 25th of December
     - cron: '0 7 25 12 *'
 
-  # Manual override — two ways to use this:
-  #   1. Set "campaign" to run a scripted campaign (campaigns/<name>.js)
-  #   2. Leave "campaign" blank and set "template_file" + "subject" to send
-  #      a raw template from /emails ad-hoc, without writing a campaign script
   workflow_dispatch:
     inputs:
       campaign:
-        description: 'Campaign to send (christmas, newYear, newMonth, examPrep). Leave blank for auto-date routing, or to use template_file instead.'
+        description: 'Campaign folder to send (campaigns/<name>/main.js). Leave blank for auto-date routing, or to use template_file instead.'
         required: false
         default: ''
       template_file:
@@ -45,7 +38,6 @@ on:
         default: true
         type: boolean
 
-# Prevent a manual run and the schedule from firing a double-send at the same time
 concurrency:
   group: unilife-campaigns
   cancel-in-progress: false
@@ -74,8 +66,6 @@ jobs:
           EMAIL_USER: ${{ secrets.EMAIL_USER }}
           EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
           TEST_EMAIL: ${{ secrets.TEST_EMAIL }}
-          # Scheduled runs send for real. Manual runs default to a dry run
-          # unless you explicitly set dry_run: false in the dispatch form.
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
           EVENT_NAME: ${{ github.event_name }}
           MANUAL_CAMPAIGN: ${{ inputs.campaign }}
@@ -86,19 +76,14 @@ jobs:
         run: |
           set -euo pipefail
 
-          # 1. Manual dispatch, ad-hoc raw template: no campaign given, but a
-          #    template file was — send.js reads TEMPLATE_FILE/SUBJECT directly.
           if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -z "$MANUAL_CAMPAIGN" ] && [ -n "$MANUAL_TEMPLATE_FILE" ]; then
             echo "🚀 Ad-hoc send: template_file=$MANUAL_TEMPLATE_FILE (DRY_RUN=$DRY_RUN)"
             TEMPLATE_FILE="$MANUAL_TEMPLATE_FILE" SUBJECT="$MANUAL_SUBJECT" node send.js
             exit 0
           fi
 
-          # 2. Manual dispatch, named campaign
           if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$MANUAL_CAMPAIGN" ]; then
             CAMPAIGN="$MANUAL_CAMPAIGN"
-
-          # 3. Automated date handling based on system calendar clock
           else
             DAY=$(date -u +%d)
             MONTH=$(date -u +%m)
@@ -115,12 +100,11 @@ jobs:
             fi
           fi
 
-          # Fail fast with a clear message rather than letting send.js
-          # error out cryptically on a typo'd campaign name.
-          if [ ! -f "campaigns/${CAMPAIGN}.js" ]; then
-            echo "❌ No campaign script found at campaigns/${CAMPAIGN}.js"
+          # Campaigns are now FOLDERS: campaigns/<name>/main.js
+          if [ ! -f "campaigns/${CAMPAIGN}/main.js" ]; then
+            echo "❌ No campaign found at campaigns/${CAMPAIGN}/main.js"
             echo "   Available campaigns:"
-            ls campaigns/*.js
+            ls campaigns/
             exit 1
           fi
 

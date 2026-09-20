@@ -1,7 +1,15 @@
 const fs = require("fs");
 const path = require("path");
 
+// Raw, non-campaign templates only (the workflow_dispatch "template_file"
+// ad-hoc path). Full campaigns now live in campaigns/<name>/index.html
+// instead, colocated with their main.js — this folder is just for
+// one-off sends you don't want to write a whole campaign script for.
 const EMAILS_DIR = path.join(__dirname, "emails");
+
+// Shared assets used across every campaign (logos, etc). Moved out of
+// /emails so they're not mixed in with either templates or campaigns.
+const ASSETS_DIR = path.join(__dirname, "public", "assets");
 
 // ==========================================
 // AUDIENCE RESOLUTION
@@ -12,9 +20,6 @@ async function getUsersForAudience(supabase, audience, university, testEmail) {
   if (audience === "test") {
     if (!testEmail) throw new Error("TEST_EMAIL or EMAIL_USER must be set for test mode.");
 
-    // Look the test address up in profiles too — a test send should
-    // exercise the exact same personalization path as a real one,
-    // just restricted to a single recipient.
     const { data, error } = await supabase
       .from("profiles")
       .select("id, email, full_name, username, university")
@@ -57,7 +62,7 @@ async function getUsersForAudience(supabase, audience, university, testEmail) {
 }
 
 // ==========================================
-// TEMPLATES (scans /emails)
+// RAW TEMPLATES (scans /emails — ad-hoc sends only)
 // ==========================================
 function getAvailableTemplates() {
   if (!fs.existsSync(EMAILS_DIR)) {
@@ -102,8 +107,6 @@ function personalize(str, firstName) {
     .replace(/{{YEAR}}/g, year);
 }
 
-// Crude but reliable HTML → plain-text fallback, used when no explicit
-// text version is supplied for a template.
 function htmlToText(html) {
   return html
     .replace(/<style[\s\S]*?<\/style>/gi, "")
@@ -115,19 +118,22 @@ function htmlToText(html) {
 }
 
 // ==========================================
-// INLINE LOGO (CID ATTACHMENT)
-// Matches <img src="cid:unilifeLogo"> in the templates.
-// Auto-embeds emails/UniLife.png if present; returns null otherwise
+// INLINE IMAGE (CID ATTACHMENT)
+// Reads from public/assets instead of /emails. Matches any
+// <img src="cid:...">  in a template — pass whichever filename/cid
+// pair a given campaign needs (UniLife.png/unilifeLogo,
+// OOU.png/oouLogo, etc). Returns null if the file isn't there yet,
 // so callers can skip it gracefully instead of erroring.
 // ==========================================
 function getLogoAttachment(filename = "UniLife.png", cid = "unilifeLogo") {
-  const logoPath = path.join(EMAILS_DIR, filename);
+  const logoPath = path.join(ASSETS_DIR, filename);
   if (!fs.existsSync(logoPath)) return null;
   return { filename, path: logoPath, cid };
 }
 
 module.exports = {
   EMAILS_DIR,
+  ASSETS_DIR,
   getUsersForAudience,
   getAvailableTemplates,
   loadTemplate,

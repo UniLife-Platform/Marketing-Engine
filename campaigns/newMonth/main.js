@@ -1,4 +1,4 @@
-const { loadTemplate, htmlToText } = require("../emailUtils");
+const { loadTemplate, htmlToText } = require("../../emailUtils");
 
 // ==========================================
 // CAMPAIGN-LEVEL VALUES

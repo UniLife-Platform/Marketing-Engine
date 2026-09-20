@@ -1,0 +1,36 @@
+name: Referral Milestone Watcher
+
+on:
+  schedule:
+    # Every 30 minutes during the Unlock-the-Pot campaign window (Oct 8-21).
+    # GitHub cron is UTC — this runs all day; harmless outside the window
+    # since it just no-ops if no new milestone was crossed.
+    - cron: '*/30 8 8-21 10 *'
+
+  workflow_dispatch: {} # manual "check now" button in the Actions tab
+
+concurrency:
+  group: unilife-referral-milestone
+  cancel-in-progress: false
+
+jobs:
+  check-milestone:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Check referral milestones
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          EMAIL_USER: ${{ secrets.EMAIL_USER }}
+          EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+        run: node campaigns/referralMilestoneCheck.js
