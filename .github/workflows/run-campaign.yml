@@ -35,6 +35,7 @@ on:
           - examPrep
           - happySunday
           - oouChallenge
+          - oouCondolence
           - update
           - other           # a folder not listed yet -> fill campaign_other
           - template        # raw .html from /emails -> fill template_file
