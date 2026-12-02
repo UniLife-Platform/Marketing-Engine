@@ -11,17 +11,19 @@ name: Deploy Automated UniLife Campaigns
 # SETUP REQUIRED (once): Settings -> Environments -> New environment named
 # "production" -> tick "Required reviewers" and add yourself. Without that,
 # the send job runs immediately with no gate, which defeats the design.
+#
+# SCHEDULE NOTE: scheduled runs are routed by WHICH CRON FIRED, not by the
+# clock, because GitHub often starts scheduled runs minutes or hours late
+# (sometimes a day on busy days). The `case` strings in the route step must
+# match the cron strings below exactly.
 
 on:
   schedule:
-    - cron: '0 7 1 * *'     # 1st of every month, 07:00 UTC (08:00 Lagos)
-    - cron: '0 7 25 12 *'   # Dec 25, 07:00 UTC
+    - cron: '17 7 1 * *'     # 1st of every month, ~07:17 UTC (08:17 Lagos)
+    - cron: '23 7 25 12 *'   # Dec 25, ~07:23 UTC
 
   workflow_dispatch:
     inputs:
-      # Ordered by how often you touch them: the first three are every run,
-      # the rest are exceptions. Descriptions are kept short on purpose --
-      # the Run workflow panel is narrow and scrolls badly with long text.
       campaign:
         description: 'Which campaign. auto = route by date.'
         required: true
@@ -115,8 +117,6 @@ jobs:
       - name: Resolve Project Dependencies
         run: npm ci
 
-      # Fail in ten seconds with a clear message rather than surfacing a
-      # missing secret as an opaque fetch error partway through a send.
       - name: Verify secrets are present
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -140,6 +140,7 @@ jobs:
         id: route
         env:
           EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
           MANUAL_CAMPAIGN: ${{ inputs.campaign }}
           MANUAL_CAMPAIGN_OTHER: ${{ inputs.campaign_other }}
           MANUAL_TEMPLATE_FILE: ${{ inputs.template_file }}
@@ -151,23 +152,19 @@ jobs:
           set -euo pipefail
 
           # send.js keys its default off Africa/Lagos, so the routing below
-          # does too. Under UTC, a manual run at 00:30 Lagos on the 1st is
-          # still 23:30 UTC on the 31st, and the date router would refuse.
+          # does too.
           TODAY=$(TZ=Africa/Lagos date +%F)
           CAMPAIGN=""
           TEMPLATE_FILE=""
           KEY=""
+          # Scheduled runs have no inputs: default to the real audience.
           AUDIENCE="${MANUAL_AUDIENCE:-all}"
           UNIVERSITY="${MANUAL_UNIVERSITY:-}"
 
-          # ------------------------------------------------------------------
-          # The campaign input is a dropdown now, so it is never blank. Three
-          # of its values are modes rather than folder names:
+          # The campaign input is a dropdown. Three values are modes:
           #   auto     -> fall through to date routing
-          #   other    -> a folder not in the dropdown yet, named in campaign_other
-          #   template -> a raw .html from /emails, named in template_file
-          # Everything else is a literal folder under /campaigns.
-          # ------------------------------------------------------------------
+          #   other    -> a folder named in campaign_other
+          #   template -> a raw .html from /emails named in template_file
           SELECTED=""
           USE_TEMPLATE=0
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
@@ -204,21 +201,39 @@ jobs:
             KEY="${MANUAL_KEY:-$CAMPAIGN-$TODAY}"
 
           else
-            # Date routing (scheduled runs, or a manual run with nothing chosen).
-            # Keys are fixed per period so a re-run of the same period RESUMES
-            # instead of re-sending, even if it happens a day later.
+            # Auto routing. Keys are fixed per period so a re-run of the same
+            # period RESUMES instead of re-sending, even if it is a day late.
             DAY=$(TZ=Africa/Lagos date +%d); MONTH=$(TZ=Africa/Lagos date +%m); YEAR=$(TZ=Africa/Lagos date +%Y)
-            if   [ "$DAY" = "25" ] && [ "$MONTH" = "12" ]; then CAMPAIGN="christmas"; KEY="christmas-$YEAR"
-            elif [ "$DAY" = "01" ] && [ "$MONTH" = "01" ]; then CAMPAIGN="newYear";   KEY="newYear-$YEAR"
-            elif [ "$DAY" = "01" ];                        then CAMPAIGN="newMonth";  KEY="newMonth-$YEAR-$MONTH"
+
+            if [ "$EVENT_NAME" = "schedule" ]; then
+              # Trust the cron that fired, not the clock: runs can start late.
+              case "$SCHEDULE" in
+                "23 7 25 12 *")
+                  CAMPAIGN="christmas"; KEY="christmas-$YEAR" ;;
+                "17 7 1 * *")
+                  if [ "$MONTH" = "01" ]; then
+                    CAMPAIGN="newYear"; KEY="newYear-$YEAR"
+                  else
+                    CAMPAIGN="newMonth"; KEY="newMonth-$YEAR-$MONTH"
+                  fi ;;
+                *)
+                  echo "::error::Unknown schedule '$SCHEDULE'. Update the case strings to match the cron lines at the top of this file."
+                  exit 1 ;;
+              esac
+              AUDIENCE="all"
             else
-              echo "::error::campaign = 'auto' but today ($TODAY, Lagos) is not the 1st or Dec 25. Refusing to guess. Pick a campaign from the dropdown instead."
-              exit 1
+              if   [ "$DAY" = "25" ] && [ "$MONTH" = "12" ]; then CAMPAIGN="christmas"; KEY="christmas-$YEAR"
+              elif [ "$DAY" = "01" ] && [ "$MONTH" = "01" ]; then CAMPAIGN="newYear";   KEY="newYear-$YEAR"
+              elif [ "$DAY" = "01" ];                        then CAMPAIGN="newMonth";  KEY="newMonth-$YEAR-$MONTH"
+              else
+                echo "::error::campaign = 'auto' but today ($TODAY, Lagos) is not the 1st or Dec 25. Refusing to guess. Pick a campaign from the dropdown instead."
+                exit 1
+              fi
             fi
             KEY="${MANUAL_KEY:-$KEY}"
           fi
 
-          # Inputs are free text: only allow safe characters before they touch anything.
+          # Inputs are free text: only allow safe characters.
           [[ "$CAMPAIGN"      =~ ^[A-Za-z0-9_-]*$ ]]      || { echo "::error::Invalid campaign name."; exit 1; }
           [[ "$TEMPLATE_FILE" =~ ^[A-Za-z0-9_.-]*$ ]]     || { echo "::error::Invalid template file name."; exit 1; }
           [[ "$KEY"           =~ ^[A-Za-z0-9_.:-]+$ ]]    || { echo "::error::Invalid campaign_key (letters, numbers, _ . : - only)."; exit 1; }
@@ -233,19 +248,12 @@ jobs:
             echo "Note: emailUtils.js reads raw templates from an /emails folder, which is not currently in this repo."
             exit 1
           fi
-          # send.js enforces this too, but only once it is already sending.
           if [ -n "$TEMPLATE_FILE" ] && [ -z "${MANUAL_SUBJECT:-}" ]; then
             echo "::error::A subject is required when sending a raw template."
             exit 1
           fi
 
-          # ------------------------------------------------------------------
-          # Audience validation. This previously happened nowhere, so a
-          # specific_uni run with a blank university sailed through preview,
-          # waited for a reviewer to approve, and only THEN crashed inside
-          # emailUtils. Validated here against what the code actually
-          # implements, so the dropdown can never drift ahead of the code.
-          # ------------------------------------------------------------------
+          # Audience validation against what the code actually implements.
           VALID_AUDIENCES="$(node -e 'console.log(["test",...require("./emailUtils").AUDIENCE_NAMES].join(" "))')"
           case " $VALID_AUDIENCES " in
             *" $AUDIENCE "*) ;;
@@ -261,15 +269,7 @@ jobs:
             UNIVERSITY=""
           fi
 
-          # ------------------------------------------------------------------
-          # Drift check. The dropdown is a static list, so a newly added
-          # campaign folder is invisible in the UI until someone edits this
-          # file. Rather than let that rot quietly, say so on every run. The
-          # 'other' option means a missing entry is an annoyance, not a
-          # blocker.
-          # ------------------------------------------------------------------
-          # tr collapses the newlines: the case match below is space-delimited,
-          # and a newline-separated list silently matches nothing.
+          # Drift check: warn about campaign folders missing from the dropdown.
           DROPDOWN=" $(sed -n '/^      campaign:/,/^      audience:/p' .github/workflows/run-campaign.yml \
                        | grep -oP '^\s+- \K[A-Za-z0-9_-]+' | tr '\n' ' ')"
           for folder in $(ls -1 campaigns/ 2>/dev/null); do
@@ -280,7 +280,7 @@ jobs:
             esac
           done
 
-          echo "Campaign=${CAMPAIGN:-<none>} Template=${TEMPLATE_FILE:-<none>} Key=$KEY Audience=$AUDIENCE"
+          echo "Event=$EVENT_NAME Schedule='${SCHEDULE:-}' Campaign=${CAMPAIGN:-<none>} Template=${TEMPLATE_FILE:-<none>} Key=$KEY Audience=$AUDIENCE"
           {
             echo "campaign=$CAMPAIGN"
             echo "template_file=$TEMPLATE_FILE"
@@ -289,12 +289,7 @@ jobs:
             echo "university=$UNIVERSITY"
           } >> "$GITHUB_OUTPUT"
 
-      # --------------------------------------------------------------------
-      # The number the approver actually needs. The test email shows WHAT
-      # goes out; this shows WHO and HOW MANY. Approving without it is
-      # approving blind. Uses the same emailUtils functions send.js uses, so
-      # the count here is the count send.js will resolve.
-      # --------------------------------------------------------------------
+      # The number the approver actually needs: WHO and HOW MANY.
       - name: Resolve real audience size
         id: audience
         env:
@@ -445,16 +440,12 @@ jobs:
           DRY_RUN: 'true'                       # forces the test-only audience
           CAMPAIGN: ${{ steps.route.outputs.campaign }}
           TEMPLATE_FILE: ${{ steps.route.outputs.template_file }}
-          # send.js honours SUBJECT for campaigns too, not just raw templates.
-          # The old `template_file != '' && inputs.subject` guard silently
-          # discarded the override whenever a campaign folder was being sent.
           SUBJECT: ${{ inputs.subject }}
           CAMPAIGN_KEY: ${{ steps.route.outputs.campaign_key }}
         run: |
           set -euo pipefail
           # send.js treats an empty-string env var as "not set" and would fall
-          # through to its interactive enquirer prompt, hanging forever on a
-          # runner with no TTY. Unset whatever we are not using.
+          # through to its interactive prompt, hanging on a runner with no TTY.
           [ -n "$CAMPAIGN" ] || unset CAMPAIGN
           [ -n "$TEMPLATE_FILE" ] || unset TEMPLATE_FILE
           [ -n "$SUBJECT" ] || unset SUBJECT
@@ -471,9 +462,6 @@ jobs:
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) && needs.preview.outputs.audience != 'test' && needs.preview.outputs.remaining != '0' }}
     runs-on: ubuntu-latest
     environment: production
-    # send.js sleeps 10s between recipients: ~450 recipients is ~75 minutes of
-    # pure waiting. Generous ceiling, but still kills a hung job well before
-    # GitHub's 6h default.
     timeout-minutes: 300
 
     steps:
@@ -516,11 +504,23 @@ jobs:
           status=${PIPESTATUS[0]}
           set -e
 
+          SENT=$(grep -oP 'Sent\s*:\s*\K[0-9]+' /tmp/send.log | tail -1 || true)
+          FAILED=$(grep -oP 'Failed\s*:\s*\K[0-9]+' /tmp/send.log | tail -1 || true)
+          SKIPPED=$(grep -oP 'Skipped\s*:\s*\K[0-9]+' /tmp/send.log | tail -1 || true)
+          SENT=${SENT:-0}; FAILED=${FAILED:-0}; SKIPPED=${SKIPPED:-0}
+
           {
-            echo "sent=$(grep -oP 'Sent\s*:\s*\K[0-9]+' /tmp/send.log | tail -1 || echo 0)"
-            echo "failed=$(grep -oP 'Failed\s*:\s*\K[0-9]+' /tmp/send.log | tail -1 || echo 0)"
-            echo "skipped=$(grep -oP 'Skipped\s*:\s*\K[0-9]+' /tmp/send.log | tail -1 || echo 0)"
+            echo "sent=$SENT"
+            echo "failed=$FAILED"
+            echo "skipped=$SKIPPED"
           } >> "$GITHUB_OUTPUT"
+
+          # send.js exits 0 even when Gmail rejects everyone. Don't let that
+          # show up as a green run.
+          if [ "$status" -eq 0 ] && [ "$SENT" -eq 0 ] && [ "$FAILED" -gt 0 ]; then
+            echo "::error::Every send failed ($FAILED failures, 0 sent). Check EMAIL_PASS (Gmail app password) and Gmail sending limits."
+            status=1
+          fi
 
           exit $status
 
