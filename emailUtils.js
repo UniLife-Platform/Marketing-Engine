@@ -77,21 +77,25 @@ async function getUsersForAudience(supabase, audience, university, testEmail) {
     if (!testEmail)
       throw new Error("TEST_EMAIL or EMAIL_USER must be set for test mode.");
 
+    // TEST_EMAIL may hold several addresses separated by commas.
+    const emails = [...new Set(testEmail.split(",").map((e) => e.trim()).filter(Boolean))];
+    if (emails.length === 0) throw new Error("TEST_EMAIL has no addresses in it.");
+
     const { data, error } = await supabase
       .from("email_audience")
       .select("id, email, full_name, username")
-      .eq("email", testEmail);
+      .in("email", emails);
 
     if (error) throw error;
 
-    const row = data && data[0];
-    if (!row) {
+    return emails.map((email) => {
+      const row = data?.find((r) => r.email.toLowerCase() === email.toLowerCase());
+      if (row) return rowToRecipient(row);
       console.log(
-        `⚠️  TEST_EMAIL (${testEmail}) has no matching row in email_audience — sending with a placeholder name.`,
+        "⚠️  A test address has no matching row in email_audience — sending with a placeholder name.",
       );
-      return [{ email: testEmail, firstName: "Founder" }];
-    }
-    return [rowToRecipient(row)];
+      return { email, firstName: "Founder" };
+    });
   }
 
   const applyAudience = AUDIENCES[audience];
