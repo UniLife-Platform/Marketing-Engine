@@ -121,20 +121,23 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          EMAIL_USER: ${{ secrets.EMAIL_USER }}
-          EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
+          SENDBYTE_API_KEY: ${{ secrets.SENDBYTE_API_KEY }}
+          SENDBYTE_BRAND_ID: ${{ secrets.SENDBYTE_BRAND_ID }}
+          SENDBYTE_LIST_ID: ${{ secrets.SENDBYTE_LIST_ID }}
+          SENDBYTE_TEST_LIST_ID: ${{ secrets.SENDBYTE_TEST_LIST_ID }}
+          SENDBYTE_FROM: ${{ secrets.SENDBYTE_FROM }}
+          ASSET_BASE_URL: ${{ secrets.ASSET_BASE_URL }}
           TEST_EMAIL: ${{ secrets.TEST_EMAIL }}
         run: |
           set -euo pipefail
           missing=()
-          for name in SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY EMAIL_USER EMAIL_PASS; do
+          for name in SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY TEST_EMAIL SENDBYTE_API_KEY SENDBYTE_BRAND_ID SENDBYTE_LIST_ID SENDBYTE_TEST_LIST_ID SENDBYTE_FROM ASSET_BASE_URL; do
             [ -n "${!name:-}" ] || missing+=("$name")
           done
           if [ ${#missing[@]} -gt 0 ]; then
             echo "::error::Missing repository secrets: ${missing[*]}"
             exit 1
           fi
-          [ -n "${TEST_EMAIL:-}" ] || echo "::warning::TEST_EMAIL unset — the preview will go to EMAIL_USER instead."
 
       - name: Route campaign and pick the send-log key
         id: route
@@ -296,7 +299,6 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           TEST_EMAIL: ${{ secrets.TEST_EMAIL }}
-          EMAIL_USER: ${{ secrets.EMAIL_USER }}
           AUDIENCE: ${{ steps.route.outputs.audience }}
           UNIVERSITY: ${{ steps.route.outputs.university }}
           CAMPAIGN: ${{ steps.route.outputs.campaign }}
@@ -348,7 +350,7 @@ jobs:
 
             const users = await getUsersForAudience(
               supabase, audience, university,
-              process.env.TEST_EMAIL || process.env.EMAIL_USER
+              process.env.TEST_EMAIL
             );
 
             log("## Campaign plan");
@@ -398,8 +400,7 @@ jobs:
             } else if (remaining === 0) {
               log("> **Nobody left to email.** The send job will be skipped.");
             } else if (process.env.WILL_SEND === "true") {
-              const mins = Math.round((remaining * 10) / 60);
-              log("> **Approving the next job emails " + remaining + " real people.** (~" + mins + " min at the 10s pacing.)");
+              log("> **Approving the next job emails " + remaining + " real people.**");
               log("");
               log("Sample: " + users.slice(0, 5).map((u) => u.email).join(", ") + (users.length > 5 ? ", ..." : ""));
             } else {
@@ -434,8 +435,12 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          EMAIL_USER: ${{ secrets.EMAIL_USER }}
-          EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
+          SENDBYTE_API_KEY: ${{ secrets.SENDBYTE_API_KEY }}
+          SENDBYTE_BRAND_ID: ${{ secrets.SENDBYTE_BRAND_ID }}
+          SENDBYTE_LIST_ID: ${{ secrets.SENDBYTE_LIST_ID }}
+          SENDBYTE_TEST_LIST_ID: ${{ secrets.SENDBYTE_TEST_LIST_ID }}
+          SENDBYTE_FROM: ${{ secrets.SENDBYTE_FROM }}
+          ASSET_BASE_URL: ${{ secrets.ASSET_BASE_URL }}
           TEST_EMAIL: ${{ secrets.TEST_EMAIL }}
           DRY_RUN: 'true'                       # forces the test-only audience
           CAMPAIGN: ${{ steps.route.outputs.campaign }}
@@ -482,8 +487,12 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          EMAIL_USER: ${{ secrets.EMAIL_USER }}
-          EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
+          SENDBYTE_API_KEY: ${{ secrets.SENDBYTE_API_KEY }}
+          SENDBYTE_BRAND_ID: ${{ secrets.SENDBYTE_BRAND_ID }}
+          SENDBYTE_LIST_ID: ${{ secrets.SENDBYTE_LIST_ID }}
+          SENDBYTE_TEST_LIST_ID: ${{ secrets.SENDBYTE_TEST_LIST_ID }}
+          SENDBYTE_FROM: ${{ secrets.SENDBYTE_FROM }}
+          ASSET_BASE_URL: ${{ secrets.ASSET_BASE_URL }}
           TEST_EMAIL: ${{ secrets.TEST_EMAIL }}
           DRY_RUN: 'false'
           CAMPAIGN: ${{ needs.preview.outputs.campaign }}
@@ -515,10 +524,10 @@ jobs:
             echo "skipped=$SKIPPED"
           } >> "$GITHUB_OUTPUT"
 
-          # send.js exits 0 even when Gmail rejects everyone. Don't let that
+          # send.js exits 0 even when SendByte rejects everyone. Don't let that
           # show up as a green run.
           if [ "$status" -eq 0 ] && [ "$SENT" -eq 0 ] && [ "$FAILED" -gt 0 ]; then
-            echo "::error::Every send failed ($FAILED failures, 0 sent). Check EMAIL_PASS (Gmail app password) and Gmail sending limits."
+            echo "::error::Every send failed ($FAILED failures, 0 sent). Check the SendByte errors in the log."
             status=1
           fi
 

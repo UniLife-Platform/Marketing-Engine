@@ -1,7 +1,6 @@
 require("@dotenvx/dotenvx").config();
 const fs = require("fs");
 const path = require("path");
-const nodemailer = require("nodemailer");
 const { createClient } = require("@supabase/supabase-js");
 const {
   loadTemplate,
@@ -10,6 +9,7 @@ const {
   personalize,
   htmlToText,
   getLogoAttachment,
+  ASSETS_DIR,
   AUDIENCE_NAMES,
 } = require("./emailUtils");
 
@@ -32,18 +32,79 @@ const supabase = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY,
 );
 
-const transporter = nodemailer.createTransport({
-  host: "smtp.gmail.com",
-  port: 465,
-  secure: true,
-  pool: true,
-  maxConnections: 3,
-  maxMessages: 100,
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS,
-  },
-});
+// ==========================================
+// SENDBYTE
+// ==========================================
+const API = "https://api.sendbyte.africa/v1";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function env(name) {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is not set.`);
+  return value;
+}
+
+// Only 429 (rate limited) is retried: retrying anything else on a POST
+// could create or send something twice.
+async function sendbyte(method, route, body) {
+  const url = `${API}/brands/${env("SENDBYTE_BRAND_ID")}${route}`;
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(url, {
+      method,
+      headers: {
+        Authorization: `Bearer ${env("SENDBYTE_API_KEY")}`,
+        "Content-Type": "application/json",
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(60000),
+    });
+    if (res.status === 429 && attempt < 6) {
+      await sleep(attempt * 5000);
+      continue;
+    }
+    const raw = await res.text();
+    if (!res.ok) {
+      const err = new Error(`SendByte ${res.status} on ${route}: ${raw.slice(0, 300)}`);
+      err.status = res.status;
+      throw err;
+    }
+    return raw ? JSON.parse(raw) : {};
+  }
+}
+
+// Converts a campaign's content to what SendByte expects, so the files in
+// /campaigns don't need editing.
+function prepareContent(str, attachments, isHtml) {
+  const month = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "Africa/Lagos" }).format(new Date());
+  const year = new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone: "Africa/Lagos" }).format(new Date());
+  let out = str
+    .replace(/{{FIRST_NAME}}/g, "{{name}}")
+    .replace(/{{MONTH_NAME}}/g, month)
+    .replace(/{{MONTH_UPPER}}/g, month.toUpperCase())
+    .replace(/{{YEAR}}/g, year);
+  if (!isHtml) return out;
+
+  out = out.replace(/<a\b[^>]*>[\s\S]*?<\/a>/gi, (link) =>
+    /unsubscribe/i.test(link)
+      ? link.replace(/href=(["'])#\1/i, 'href="{{unsubscribe_url}}"')
+      : link,
+  );
+
+  // Inline cid: images become hosted URLs under ASSET_BASE_URL (= /public).
+  for (const a of attachments) {
+    if (!a.cid || !out.includes(`cid:${a.cid}`)) continue;
+    const relative = path
+      .relative(path.dirname(ASSETS_DIR), path.resolve(a.path))
+      .split(path.sep)
+      .join("/");
+    if (relative.startsWith("..")) throw new Error(`${a.filename} must be inside /public.`);
+    const base = env("ASSET_BASE_URL").replace(/\/$/, "");
+    out = out.split(`cid:${a.cid}`).join(`${base}/${encodeURI(relative)}`);
+  }
+  const missing = out.match(/cid:[\w.-]+/);
+  if (missing) throw new Error(`No file found for image ${missing[0]}.`);
+  return out;
+}
 
 // ==========================================
 // SEND LOG (idempotency)
@@ -111,7 +172,6 @@ async function sendCampaign({
   attachments = [],
   audience = "all",
   university = null,
-  rateLimitMs = 10000,
   campaignKey = null,
 }) {
   if (!subject) throw new Error("subject is required.");
@@ -128,7 +188,7 @@ async function sendCampaign({
     supabase,
     effectiveAudience,
     university,
-    process.env.TEST_EMAIL || process.env.EMAIL_USER,
+    process.env.TEST_EMAIL,
   );
 
   console.log(`👤 Target recipient pool size: ${targetUsers.length} user(s).`);
@@ -157,80 +217,88 @@ async function sendCampaign({
     }
   }
 
-  // UniLife's own logo is embedded for every send by default, on top
-  // of whatever attachments the campaign itself supplies (e.g. a
-  // partner logo like OOU's).
   const logo = getLogoAttachment();
-  const finalAttachments = logo ? [logo, ...attachments] : attachments;
-  if (logo) console.log(`🖼️  Embedding inline logo: ${logo.filename}`);
-  attachments.forEach((a) =>
-    console.log(`🖼️  Embedding campaign attachment: ${a.filename}`),
-  );
+  const files = logo ? [logo, ...attachments] : attachments;
+  const email = {
+    subject: prepareContent(subject, files, false),
+    html: prepareContent(html, files, true),
+    text: prepareContent(text || htmlToText(html), files, false),
+  };
+  const from = env("SENDBYTE_FROM");
+  const listId = env(useSendLog ? "SENDBYTE_LIST_ID" : "SENDBYTE_TEST_LIST_ID");
 
-  console.log(`\n🚀 Sending — ${recipients.length} recipient(s)...`);
-  console.log(`   Subject : ${subject}\n`);
-
-  let sent = 0;
+  // 1. Make sure everyone is on the list, and collect their subscriber ids.
+  console.log(`\n📇 Syncing ${recipients.length} recipient(s) to SendByte...`);
+  const ready = [];
+  let notMailable = 0;
   let failed = 0;
-
-  for (let i = 0; i < recipients.length; i++) {
-    const target = recipients[i];
-
-    const personalizedSubject = personalize(subject, target.firstName);
-    const personalizedHtml = personalize(html, target.firstName);
-    const personalizedText = personalize(
-      text || htmlToText(html),
-      target.firstName,
-    );
-
-    let delivered = false;
+  for (const user of recipients) {
     try {
-      await transporter.sendMail({
-        from: '"UniLife Campus" <unilife.edu.org@gmail.com>',
-        to: target.email,
-        subject: personalizedSubject,
-        html: personalizedHtml,
-        text: personalizedText,
-        attachments: finalAttachments,
+      const sub = await sendbyte("POST", `/lists/${listId}/subscribers`, {
+        email: user.email,
+        name: user.firstName,
       });
-      delivered = true;
+      if (sub.id && !sub.skipped_reason && sub.status === "subscribed") {
+        ready.push({ user, subscriberId: sub.id });
+      } else {
+        notMailable++;
+        console.log(`  ⏭️  ${user.email}: ${sub.skipped_reason || sub.status || "no subscriber id"}`);
+      }
     } catch (err) {
+      // Bad key, brand or list: every other call would fail the same way.
+      if ([401, 403, 404].includes(err.status)) throw err;
       failed++;
-      console.error(
-        `  ❌ [${i + 1}/${recipients.length}] ✗ ${target.email} — ${err.message}`,
-      );
-      // Best effort: a "failed" row lets the next run retry this person.
-      if (useSendLog) {
-        await recordSend(campaignKey, target.id, "failed", err.message).catch(
-          () => {},
+      console.error(`  ❌ ${user.email}: ${err.message}`);
+    }
+    await sleep(200);
+  }
+
+  // 2. One campaign per 1,000 people (SendByte's subscriber_ids limit).
+  let sent = 0;
+  for (let from_ = 0; from_ < ready.length; from_ += 1000) {
+    const batch = ready.slice(from_, from_ + 1000);
+    const campaign = await sendbyte("POST", "/campaigns", {
+      name: `${campaignKey || "test"} ${new Date().toISOString()}`,
+      from,
+      ...email,
+    });
+    const markSent = async () => {
+      if (!useSendLog) return;
+      for (const { user } of batch) await recordSend(campaignKey, user.id, "sent");
+    };
+    try {
+      await sendbyte("POST", `/campaigns/${campaign.id}/send`, {
+        list_ids: [listId],
+        subscriber_ids: batch.map((r) => r.subscriberId),
+      });
+    } catch (err) {
+      // The request may have gone through even though we got an error.
+      const check = await sendbyte("GET", `/campaigns/${campaign.id}`).catch(() => null);
+      if (check?.status === "draft") throw err;
+      if (!["sending", "sent"].includes(check?.status)) {
+        await markSent(); // fail closed: never risk a duplicate
+        throw new Error(
+          `Unsure whether campaign ${campaign.id} went out (${err.message}). ` +
+            `Marked as sent; check the SendByte dashboard.`,
         );
       }
     }
-
-    if (delivered) {
-      sent++;
-      console.log(
-        `  ✅ [${i + 1}/${recipients.length}] → ${target.email} (${target.firstName})`,
-      );
-
-      // Deliberately OUTSIDE the try/catch above: if we can't record a
-      // successful send, stop the whole run (fail closed) rather than
-      // risk emailing this person again on a retry.
-      if (useSendLog) await recordSend(campaignKey, target.id, "sent");
-
-      if (i < recipients.length - 1 && !dryRun) {
-        await new Promise((r) => setTimeout(r, rateLimitMs));
-      }
-    }
+    await markSent();
+    sent += batch.length;
+    console.log(`  ✅ Campaign ${campaign.id} queued for ${batch.length} recipient(s).`);
   }
 
   console.log("\n─────────────────────────────────");
-  console.log(`🎉 Blast complete!`);
+  console.log(`🎉 Handed to SendByte`);
   console.log(`   Sent   : ${sent}`);
   console.log(`   Failed : ${failed}`);
-  if (skipped) console.log(`   Skipped : ${skipped} (already sent earlier)`);
+  console.log(`   Skipped : ${skipped} (already sent earlier)`);
+  console.log(`   Not mailable : ${notMailable} (unconfirmed / unsubscribed / bounced)`);
   console.log("─────────────────────────────────\n");
 
+  if (sent === 0) {
+    throw new Error("Nobody was emailed. See the reasons listed above.");
+  }
   return { sent, failed, skipped };
 }
 
@@ -435,14 +503,6 @@ if (require.main === module) {
         console.error("\n❌ Error:", err.message);
         process.exitCode = 1;
       }
-    } finally {
-      // `pool: true` keeps its socket open for reuse, which keeps Node's
-      // event loop alive with nothing left to do. Without this, the process
-      // doesn't exit on its own — it waits for Gmail to close the idle
-      // connection server-side, which is what the ~5 minute "hang" after
-      // "Blast complete!" actually was. .close() is safe to call even if no
-      // connection was ever opened (e.g. the 0-recipients early return).
-      transporter.close();
     }
   })();
 }
