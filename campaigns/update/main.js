@@ -3,13 +3,28 @@ const path = require("path");
 const { htmlToText } = require("../../emailUtils");
 
 const colors = { New: ["#e7eeff", "#2f5ce8"], Improved: ["#fff3dc", "#131a33"], Fix: ["#f6f8fe", "#7c88b8"] };
-const card = ([emoji, title, desc, flag, code]) => `
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e7eeff;border-radius:14px;margin:0 0 12px"><tr>
-<td width="44" valign="top" style="padding:16px 0 16px 16px"><div style="width:44px;height:44px;line-height:44px;text-align:center;font-size:22px;background:#e7eeff;border-radius:12px">${emoji}</div></td>
-<td valign="top" style="padding:16px">${code ? `<div style="font-size:11px;color:#7c88b8">${code}</div>` : ""}
-<div style="font-size:16px;font-weight:700;color:#131a33">${title}</div>
-<div style="font-size:14px;line-height:21px;color:#7c88b8;margin:4px 0 10px">${desc}</div>
-<span style="font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;background:${colors[flag][0]};color:${colors[flag][1]}">${flag}</span></td></tr></table>`;
+const badge = (flag) =>
+  `<span style="display:inline-block;font-size:11px;line-height:14px;font-weight:700;padding:5px 12px;border-radius:20px;background:${colors[flag][0]};color:${colors[flag][1]}">${flag}</span>`;
+
+const moduleCard = ([emoji, title, desc, flag, code]) => `
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e7eeff;border-radius:18px;margin:0 0 20px"><tr><td style="padding:24px">
+  <div style="font-size:30px;line-height:36px;margin:0 0 16px">${emoji}</div>
+  <div style="font-size:11px;letter-spacing:1px;color:#7c88b8;margin:0 0 6px">${code}</div>
+  <div style="font-size:18px;line-height:25px;font-weight:700;color:#131a33;margin:0 0 8px">${title}</div>
+  <div style="font-size:15px;line-height:24px;color:#7c88b8;margin:0 0 18px">${desc}</div>
+  ${badge(flag)}
+</td></tr></table>`;
+
+const logRow = ([emoji, title, desc, flag], i) => {
+  const line = i ? "border-top:1px solid #e7eeff;" : "";
+  return `<tr>
+  <td width="32" valign="top" style="${line}padding:22px 0 22px 20px;font-size:22px;line-height:28px">${emoji}</td>
+  <td valign="top" style="${line}padding:22px 20px 22px 14px">
+    <div style="font-size:16px;line-height:23px;font-weight:700;color:#131a33">${title}</div>
+    <div style="font-size:14px;line-height:22px;color:#7c88b8;margin:4px 0 12px">${desc}</div>
+    ${badge(flag)}
+  </td></tr>`;
+};
 
 const modules = [
   ["🤖", "Study Assistant", "Chat with your notes. Instant explanations, practice questions.", "New", "AI 301"],
@@ -30,8 +45,8 @@ const log = [
 ];
 
 const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf-8")
-  .replace("{{MODULES}}", modules.map(card).join(""))
-  .replace("{{LOG}}", log.map(card).join(""));
+  .replace("{{MODULES}}", modules.map(moduleCard).join(""))
+  .replace("{{LOG}}", log.map(logRow).join(""));
 
 module.exports = {
   subject: `{{FIRST_NAME}}, here's what's new on UniLife ✨`,
