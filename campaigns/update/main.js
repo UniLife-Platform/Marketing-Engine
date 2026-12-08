@@ -1,35 +1,45 @@
 const fs = require("fs");
 const path = require("path");
-const { htmlToText } = require("../../emailUtils");
+const { htmlToText, getLogoAttachment } = require("../../emailUtils");
 
-// ==========================================
-// CAMPAIGN-LEVEL VALUES
-// Promoted from the old emails/update.html raw template so it gets the
-// same treatment as every other campaign: a real subject line, a
-// personalized greeting, and a plain-text part derived from the same
-// HTML.
-//
-// {{FIRST_NAME}} is left in place for send.js's personalize() to fill
-// in per recipient. {{MONTH_NAME}} / {{MONTH_UPPER}} / {{YEAR}} are
-// also available if you add them to index.html later — personalize()
-// resolves all four.
-//
-// index.html lives right next to this file, so it's read directly.
-// ==========================================
-const now = new Date();
-const currentYear = now.getFullYear();
+const colors = { New: ["#e7eeff", "#2f5ce8"], Improved: ["#fff3dc", "#131a33"], Fix: ["#f6f8fe", "#7c88b8"] };
+const card = ([icon, title, desc, flag, code]) => `
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e7eeff;border-radius:14px;margin:0 0 12px"><tr>
+<td width="44" valign="top" style="padding:16px 0 16px 16px"><img src="cid:icon-${icon}" width="24" height="24" alt="" style="display:block;padding:10px;background:#e7eeff;border-radius:12px"></td>
+<td valign="top" style="padding:16px">${code ? `<div style="font-size:11px;color:#7c88b8">${code}</div>` : ""}
+<div style="font-size:16px;font-weight:700;color:#131a33">${title}</div>
+<div style="font-size:14px;line-height:21px;color:#7c88b8;margin:4px 0 10px">${desc}</div>
+<span style="font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;background:${colors[flag][0]};color:${colors[flag][1]}">${flag}</span></td></tr></table>`;
 
-const subject = `{{FIRST_NAME}}, here's what's new on UniLife ✨`;
+const modules = [
+  ["bot", "Study Assistant", "Chat with your notes. Instant explanations, practice questions.", "New", "AI 301"],
+  ["cart", "Marketplace v2", "Filters, seller ratings, and a saved items list.", "New", "MKT 202"],
+  ["moon", "Dark Mode", "Full dark mode, every screen. Toggle it in your profile.", "New", "SYS 110"],
+  ["trophy", "SP Leaderboards", "Weekly resets, streak bonuses, department boards.", "Improved", "GAM 401"],
+];
+const log = [
+  ["bot", "Study Assistant", "Upload notes, get instant answers and summaries.", "New"],
+  ["cart", "Marketplace v2", "Seller ratings, saved items, category filters.", "New"],
+  ["moon", "Dark mode", "System-aware, toggleable from your profile.", "New"],
+  ["zap", "Feed", "Loads 3× faster on slow connections.", "Improved"],
+  ["bell", "Notifications", "Grouped by priority, no more spam.", "Improved"],
+  ["trophy", "Leaderboards", "Weekly resets, streak bonuses, department boards.", "Improved"],
+  ["chat", "Group chat", "Fixed message duplication on slow networks.", "Fix"],
+  ["book", "Study Hub", "PDF viewer no longer crashes on large files.", "Fix"],
+  ["user", "Profile photos", "Upload failing on some Android devices, fixed.", "Fix"],
+];
 
-const rawHtml = fs.readFileSync(path.join(__dirname, "index.html"), "utf-8");
+const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf-8")
+  .replace("{{MODULES}}", modules.map(card).join(""))
+  .replace("{{LOG}}", log.map(card).join(""));
 
-const html = rawHtml.replace(/{{YEAR}}/g, currentYear);
+const attachments = ["bot", "cart", "moon", "trophy", "zap", "bell", "chat", "book", "user"]
+  .map((n) => getLogoAttachment(`icons/${n}.png`, `icon-${n}`))
+  .filter(Boolean);
 
-const text = htmlToText(html);
-
-// UniLife's logo is attached automatically by send.js for every
-// campaign — this template's <img src="cid:unilifeLogo"> resolves
-// against that, so nothing extra is needed here.
-const attachments = [];
-
-module.exports = { subject, html, text, attachments };
+module.exports = {
+  subject: `{{FIRST_NAME}}, here's what's new on UniLife ✨`,
+  html,
+  text: htmlToText(html),
+  attachments,
+};
