@@ -1,0 +1,38 @@
+name: Sync users to SendByte list
+
+on:
+  workflow_dispatch:
+    inputs:
+      audience:
+        description: Who to add
+        type: choice
+        default: confirmed
+        options: [confirmed, all]
+      apply:
+        description: Actually submit (off = count only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sendbyte-list-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: node sync-list.js ${{ inputs.apply && '--apply' || '' }}
+        env:
+          AUDIENCE: ${{ inputs.audience }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
