@@ -23,6 +23,7 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    environment: production
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -36,3 +37,6 @@ jobs:
           AUDIENCE: ${{ inputs.audience }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SENDBYTE_API_KEY: ${{ secrets.SENDBYTE_API_KEY || vars.SENDBYTE_API_KEY }}
+          SENDBYTE_BRAND_ID: ${{ secrets.SENDBYTE_BRAND_ID || vars.SENDBYTE_BRAND_ID }}
+          SENDBYTE_LIST_ID: ${{ secrets.SENDBYTE_LIST_ID || vars.SENDBYTE_LIST_ID }}
