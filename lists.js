@@ -6,7 +6,8 @@ async function readListEmails(listId) {
   if (!key || !brand) throw new Error("SENDBYTE_API_KEY and SENDBYTE_BRAND_ID must be set.");
   const base = `https://api.sendbyte.africa/v1/brands/${brand}/lists/${listId}/subscribers`;
   const emails = new Set();
-  let query = "?limit=100&page=1";
+  let query = "?limit=100&offset=0";
+  let offset = 0;
   let fields = "";
 
   for (let page = 1; page <= 100; page++) {
@@ -24,15 +25,17 @@ async function readListEmails(listId) {
     fields = `top: ${Object.keys(body).slice(0, 10)}; row: ${Object.keys(rows?.[0] || {})}`;
     if (!Array.isArray(rows)) throw new Error(`Unexpected list response (${fields}).`);
 
+    // Counts only, safe to log.
+    fields += `; total=${body.total} used=${body.used} cap=${body.cap}`;
+
     const before = emails.size;
     rows.forEach((row) => {
       const email = row.email || row.subscriber?.email;
       if (email) emails.add(email.trim().toLowerCase());
     });
-    if (emails.size === before) break;
-
-    const cursor = body.next_cursor || body.pagination?.next_cursor || body.meta?.next_cursor;
-    query = cursor ? `?limit=100&cursor=${encodeURIComponent(cursor)}` : `?limit=100&page=${page + 1}`;
+    offset += rows.length;
+    if (emails.size === before || offset >= (body.total ?? Infinity)) break;
+    query = `?limit=100&offset=${offset}`;
   }
 
   // Stop unless the whole list was read: a partial read would cause duplicates.
