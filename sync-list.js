@@ -11,10 +11,27 @@ const LIST_LIMIT = 499;
 const formUrl = (id) => `https://api.sendbyte.africa/v1/public/forms/${id}/submit`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+async function getSignupDates(supabase) {
+  const dates = new Map();
+  for (let page = 1; ; page++) {
+    const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw error;
+    if (!data.users.length) return dates;
+    data.users.forEach((u) => dates.set(u.id, u.created_at));
+  }
+}
+
 (async () => {
   const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
   const audience = process.env.AUDIENCE || "all";
+  // Splitting by position is only consistent for the full audience
+  if (audience !== "all") throw new Error('List sync only supports AUDIENCE="all".');
+
   const users = await getUsersForAudience(supabase, audience, null);
+  const dates = await getSignupDates(supabase);
+  const key = (u) => `${dates.get(u.id) || "9999"}|${u.id}`;
+  users.sort((a, b) => key(a).localeCompare(key(b)));
+
   console.log(`${users.length} user(s) in "${audience}".`);
   FORM_IDS.forEach((_, n) => {
     const count = users.slice(n * LIST_LIMIT, (n + 1) * LIST_LIMIT).length;
@@ -42,7 +59,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       if (res.ok) ok++;
       else {
         const body = await res.text();
-        const who = `#${i + 1} (list ${list + 1}, user ${user.id ?? "id unknown"})`;
+        const who = `#${i + 1} (list ${list + 1}, user ${user.id})`;
         if (res.status === 422 && /email address does not look valid/i.test(body)) {
           skipped++;
           console.log(`${who} skipped: invalid email`);
