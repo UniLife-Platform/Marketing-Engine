@@ -1,53 +1,34 @@
 // Preview: node sync-list.js     Submit: node sync-list.js --apply
+// Leaves list 1 untouched and submits everyone else to list 2.
 require("@dotenvx/dotenvx").config();
 const { createClient } = require("@supabase/supabase-js");
 const { getUsersForAudience } = require("./emailUtils");
+const { readListEmails } = require("./lists");
 
-const FORM_IDS = [
-  "sbform_f46edca9f59c9f4e4a10e512", // list 1
-  "sbform_5a7f19b93ea86ea527e9ae25",            // list 2
-];
+const LIST2_FORM_ID = "sbform_3fe1e77d911dd11d145f9c6c";
 const LIST_LIMIT = 499;
-const formUrl = (id) => `https://api.sendbyte.africa/v1/public/forms/${id}/submit`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function getSignupDates(supabase) {
-  const dates = new Map();
-  for (let page = 1; ; page++) {
-    const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: 1000 });
-    if (error) throw error;
-    if (!data.users.length) return dates;
-    data.users.forEach((u) => dates.set(u.id, u.created_at));
-  }
-}
 
 (async () => {
   const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
-  const audience = process.env.AUDIENCE || "all";
-  // Splitting by position is only consistent for the full audience
-  if (audience !== "all") throw new Error('List sync only supports AUDIENCE="all".');
+  const list1Id = (process.env.SENDBYTE_LIST_ID || "").split(",")[0].trim();
+  if (!list1Id) throw new Error("SENDBYTE_LIST_ID is not set.");
 
-  const users = await getUsersForAudience(supabase, audience, null);
-  const dates = await getSignupDates(supabase);
-  const key = (u) => `${dates.get(u.id) || "9999"}|${u.id}`;
-  users.sort((a, b) => key(a).localeCompare(key(b)));
+  const inList1 = await readListEmails(list1Id);
+  const all = await getUsersForAudience(supabase, process.env.AUDIENCE || "all", null);
+  const users = all.filter((u) => !inList1.has(u.email.trim().toLowerCase()));
 
-  console.log(`${users.length} user(s) in "${audience}".`);
-  FORM_IDS.forEach((_, n) => {
-    const count = users.slice(n * LIST_LIMIT, (n + 1) * LIST_LIMIT).length;
-    console.log(`List ${n + 1}: ${count} user(s)`);
-  });
+  console.log(`List 1: ${inList1.size} subscriber(s). For list 2: ${users.length} user(s).`);
   if (!process.argv.includes("--apply")) return console.log("Preview only. Nothing submitted.");
-  if (FORM_IDS.some((id) => !id.startsWith("sbform_"))) throw new Error("Add the second form ID first.");
-  if (users.length > FORM_IDS.length * LIST_LIMIT) throw new Error("Too many users. Add another form ID.");
+  if (!LIST2_FORM_ID.startsWith("sbform_")) throw new Error("Add the second form ID first.");
+  if (users.length > LIST_LIMIT) throw new Error("More users than list 2 can hold.");
 
   let ok = 0;
   let skipped = 0;
   let failed = 0;
   for (const [i, user] of users.entries()) {
-    const list = Math.floor(i / LIST_LIMIT);
     for (let attempt = 1; ; attempt++) {
-      const res = await fetch(formUrl(FORM_IDS[list]), {
+      const res = await fetch(`https://api.sendbyte.africa/v1/public/forms/${LIST2_FORM_ID}/submit`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: user.email, name: user.firstName }),
@@ -59,7 +40,7 @@ async function getSignupDates(supabase) {
       if (res.ok) ok++;
       else {
         const body = await res.text();
-        const who = `#${i + 1} (list ${list + 1}, user ${user.id})`;
+        const who = `#${i + 1} (user ${user.id})`;
         if (res.status === 422 && /email address does not look valid/i.test(body)) {
           skipped++;
           console.log(`${who} skipped: invalid email`);
