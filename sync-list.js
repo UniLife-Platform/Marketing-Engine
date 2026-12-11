@@ -14,6 +14,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (!process.argv.includes("--apply")) return console.log("Preview only. Nothing submitted.");
 
   let ok = 0;
+  let skipped = 0;
   let failed = 0;
   for (const [i, user] of users.entries()) {
     for (let attempt = 1; ; attempt++) {
@@ -28,14 +29,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       }
       if (res.ok) ok++;
       else {
-        failed++;
-        console.log(`#${i + 1} failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
+        const body = await res.text();
+        const who = `#${i + 1} (user ${user.id ?? "id unknown"})`;
+        if (res.status === 422 && /email address does not look valid/i.test(body)) {
+          skipped++;
+          console.log(`${who} skipped: invalid email`);
+        } else {
+          failed++;
+          console.log(`${who} failed: ${res.status} ${body.slice(0, 200)}`);
+        }
       }
       break;
     }
     await sleep(1000);
   }
-  console.log(`Submitted: ${ok}, failed: ${failed}`);
+  console.log(`Submitted: ${ok}, skipped: ${skipped}, failed: ${failed}`);
   if (failed) process.exitCode = 1;
 })().catch((e) => {
   console.error(e.message);
