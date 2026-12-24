@@ -359,6 +359,19 @@ error partway through a send.
 
 ---
 
+### SendByte lists
+
+Campaigns are sent through SendByte using **one list**: the first id in
+`SENDBYTE_LIST_ID`. `send.js` adds any missing recipients to it before sending.
+To add everyone ahead of time, run the **Sync users to SendByte list** workflow
+(it only counts unless you tick `apply`).
+
+Any further ids (`mainListId,oldListId`) are retired lists. Nobody is added to
+them or emailed through them. Keep the id there and keep the list in SendByte:
+unsubscribes are per list, so the old list is how the code knows who opted out.
+
+`SENDBYTE_TEST_LIST_ID` is separate and only used for test emails.
+
 ## Database contract
 
 The engine expects two objects in `public`.
