@@ -33,6 +33,7 @@ on:
           - auto            # pick by today's Lagos date
           - newMonth
           - newYear
+          - newYearLetter   # plain letter version of newYear, for testing
           - christmas
           - examPrep
           - happySunday
