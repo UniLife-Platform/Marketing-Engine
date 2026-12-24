@@ -212,10 +212,13 @@ function personalize(str, firstName) {
 
 function htmlToText(html) {
   return html
+    .replace(/<head[\s\S]*?<\/head>/gi, "")
     .replace(/<style[\s\S]*?<\/style>/gi, "")
     .replace(/<script[\s\S]*?<\/script>/gi, "")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/g, " ")
+    .replace(/&copy;/g, "©")
+    .replace(/&times;/g, "×")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -234,6 +237,13 @@ function getLogoAttachment(filename = "UniLife.png", cid = "unilifeLogo") {
   return { filename, path: logoPath, cid };
 }
 
+// Hero artwork for a campaign: public/images/email/<name>.png, used in the
+// template as cid:art-<name>.
+function getArtAttachment(name) {
+  const filename = `${name}.png`;
+  return { filename, path: path.join(__dirname, "public", "images", "email", filename), cid: `art-${name}` };
+}
+
 module.exports = {
   EMAILS_DIR,
   ASSETS_DIR,
@@ -247,4 +257,5 @@ module.exports = {
   personalize,
   htmlToText,
   getLogoAttachment,
+  getArtAttachment,
 };

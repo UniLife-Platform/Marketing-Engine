@@ -1,10 +1,17 @@
-// Email redesign proposal. Nothing here is sent: campaigns/ is untouched.
-// node redesign/build.js -> redesign/art/*.png, redesign/html/*.html, redesign/all-templates.png
+// Builds the campaign emails. Edit the text here, not in campaigns/*/index.html.
+// Needs Playwright. node redesign/build.js writes:
+//   campaigns/<name>/index.html   the live templates
+//   public/images/email/*.png     their artwork
+//   redesign/html/*.html          designs not live yet (see DRAFTS)
+//   redesign/all-templates.png    every design in one image
 const fs = require("fs");
 const path = require("path");
 const { chromium } = require("playwright");
 
 const ROOT = path.join(__dirname, "..");
+// oouChallenge still says applications close October 4.
+const DRAFTS = ["oouChallenge"];
+const ART_DIR = path.join(ROOT, "public", "images", "email");
 const INK = "#0F1B3D", MUTE = "#55607D", LINE = "#E3E7F1", BLUE = "#2F5CE8";
 const HEAD = "'Bricolage Grotesque','Helvetica Neue',Helvetica,Arial,sans-serif";
 const BODY = "Inter,'Helvetica Neue',Helvetica,Arial,sans-serif";
@@ -143,13 +150,13 @@ const doc = (title, body) => `<!doctype html>
   const ok = async () => { await page.evaluate(() => document.fonts.ready); };
   for (const name of Object.keys(art)) {
     await page.setContent(artHtml(name));
-    await page.locator("body>div").screenshot({ path: path.join(__dirname, "art", `${name}.png`) });
+    await page.locator("body>div").screenshot({ path: path.join(ART_DIR, `${name}.png`) });
   }
   const shots = {};
   for (const [name, [label, body, extra]] of Object.entries(emails)) {
     const html = doc(label, body() + footer(extra));
-    fs.writeFileSync(path.join(__dirname, "html", `${name}.html`), html);
-    const view = html.replace(/cid:art-(\w+)/g, (_, n) => data(`redesign/art/${n}.png`)).replace(/cid:unilifeLogo/g, data("public/assets/UniLife.png")).replace(/cid:oouLogo/g, data("public/assets/OOU.png"))
+    fs.writeFileSync(DRAFTS.includes(name) ? path.join(__dirname, "html", `${name}.html`) : path.join(ROOT, "campaigns", name, "index.html"), html);
+    const view = html.replace(/cid:art-(\w+)/g, (_, n) => data(`public/images/email/${n}.png`)).replace(/cid:unilifeLogo/g, data("public/assets/UniLife.png")).replace(/cid:oouLogo/g, data("public/assets/OOU.png"))
       .replace(/{{FIRST_NAME}}/g, "Ada").replace(/{{MONTH_NAME}}/g, "February").replace(/{{YEAR}}/g, name === "christmas" ? "2026" : "2027");
     await page.setViewportSize({ width: 600, height: 800 });
     await page.setContent(view, { waitUntil: "networkidle" }); await ok();

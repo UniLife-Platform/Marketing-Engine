@@ -107,6 +107,22 @@ function prepareContent(str, attachments, isHtml) {
   return out;
 }
 
+// Takes out any hosted image that doesn't load, so nobody gets a broken one.
+async function dropBrokenImages(html) {
+  const urls = new Set([...html.matchAll(/<img\b[^>]*\bsrc="(https?:[^"]+)"/gi)].map((m) => m[1]));
+  for (const url of urls) {
+    let status;
+    for (let attempt = 1; attempt <= 3 && status !== 200; attempt++) {
+      if (attempt > 1) await sleep(2000);
+      status = await fetch(url, { signal: AbortSignal.timeout(20000) }).then((r) => r.status, (e) => e.message);
+    }
+    if (status === 200) continue;
+    console.warn(`⚠️  Image left out, it did not load (${status}): ${url.split("/").pop()}. Check ASSET_BASE_URL.`);
+    html = html.replace(/<img\b[^>]*>/gi, (tag) => (tag.includes(`src="${url}"`) ? "" : tag));
+  }
+  return html;
+}
+
 // ==========================================
 // SEND LOG (idempotency)
 // Every real (non-test) send is recorded in public.campaign_sends,
@@ -222,7 +238,7 @@ async function sendCampaign({
   const files = logo ? [logo, ...attachments] : attachments;
   const email = {
     subject: prepareContent(subject, files, false),
-    html: prepareContent(html, files, true),
+    html: await dropBrokenImages(prepareContent(html, files, true)),
     text: prepareContent(text || htmlToText(html), files, false),
   };
   const from = env("SENDBYTE_FROM");
