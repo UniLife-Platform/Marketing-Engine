@@ -36,7 +36,6 @@ on:
           - christmas
           - examPrep
           - happySunday
-          - oouChallenge
           - oouCondolence
           - update
           - other           # a folder not listed yet -> fill campaign_other

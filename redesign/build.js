@@ -2,15 +2,12 @@
 // Needs Playwright. node redesign/build.js writes:
 //   campaigns/<name>/index.html   the live templates
 //   public/images/email/*.png     their artwork
-//   redesign/html/*.html          designs not live yet (see DRAFTS)
 //   redesign/all-templates.png    every design in one image
 const fs = require("fs");
 const path = require("path");
 const { chromium } = require("playwright");
 
 const ROOT = path.join(__dirname, "..");
-// oouChallenge still says applications close October 4.
-const DRAFTS = ["oouChallenge"];
 const ART_DIR = path.join(ROOT, "public", "images", "email");
 const INK = "#0F1B3D", MUTE = "#55607D", LINE = "#E3E7F1", BLUE = "#2F5CE8";
 const HEAD = "'Bricolage Grotesque','Helvetica Neue',Helvetica,Arial,sans-serif";
@@ -57,10 +54,6 @@ const art = {
     return g.map(([x, y, k, a, b]) => cell(x, y, k, C[a], C[b])).join("") + chev(X + 5.5 * S, 14, 41, 32, "#fff", 13) + chev(X + 5.5 * S, 42, 41, 32, "#fff", 13);
   }],
   happySunday: ["#FFC531", 300, () => [[285, "#FFB01F"], [240, "#FF9330"], [195, "#FFE3A1"], [150, "#F56B3A"], [105, "#FFC531"], [62, "#FFF7E3"]].map(([r, c]) => dot(300, 300, r, c)).join("")],
-  oouChallenge: ["#0C1A4B", 350, () =>
-    [[70, "#5FD39A"], [223, "#FFC94D"], [377, "#8FD3FF"], [530, "#FF8A66"]].map(([x, c], i) => {
-      const e = 300 + (i - 1.5) * 25; return line(`M${x} 318C${x} 190 ${e} 235 ${e} ${i % 3 ? 78 : 100}`, c, 15) + dot(x, 318, 22, c) + dot(x, 318, 8, "#0C1A4B");
-    }).join("") + chev(300, 14, 92, 72, "#fff", 15) + chev(300, 44, 56, 42, "#fff", 15)],
   update: ["#FF8562", 270, () =>
     `<rect x="70" y="35" width="460" height="200" rx="100" fill="${INK}"/><clipPath id="p"><rect x="70" y="35" width="460" height="200" rx="100"/></clipPath><g clip-path="url(#p)">` +
     [[75, "#2F5CE8"], [105, "#8FD3FF"], [135, "#FFFFFF"], [165, "#8FD3FF"], [195, "#2F5CE8"]].map(([y, c], i) => line(`M${[190, 130, 90, 130, 190][i]} ${y}H430`, c, 14)).join("") + `</g>` + dot(430, 135, 80, "#FFF7E3")],
@@ -98,7 +91,6 @@ You're getting this because you have a UniLife account.<br>
 <a href="https://www.unilife.com.ng/policy" style="color:${MUTE}">Privacy</a> &nbsp; <a href="https://www.unilife.com.ng/terms" style="color:${MUTE}">Terms</a> &nbsp; <a href="#" style="color:${MUTE}">Unsubscribe</a></td></tr></table>`, { pad: "48px 40px 0" });
 
 const DL = "https://www.unilife.com.ng/download", WEB = "https://unilife.com.ng", APP = "https://unilife.com.ng/app";
-const REG = "https://tally.so/r/q4yGqY";
 const hero = (bg, html, pad) => cell(html, { bg, pad: pad || "36px 40px 40px" });
 
 // ---------- the nine emails ----------
@@ -121,12 +113,6 @@ const emails = {
   examPrep: ["Exam prep", () => top("#DCD5FF", INK) + hero("#DCD5FF", h1("Exams are close. Start tonight.") + p("Past questions, notes and flashcards in one app, {{FIRST_NAME}}.", INK) + btn("Start studying", WEB), "36px 40px 32px") + pic("examPrep", "The UniLife Study Hub and Library screens") +
     cell(cols(["#F3F0FF", ct("Library", "Past questions, lecture notes and textbook summaries. No more begging course mates.")], ["#F3F0FF", ct("Study Hub", "Make your own flashcards or take a practice quiz before the real thing.")]), { pad: "20px 40px 0" }) +
     cell(p("300+ students already study with UniLife.", INK, "0"), { pad: "28px 40px 0" })],
-  oouChallenge: ["OOU challenge", () => top("#0C1A4B", "#fff", `<img src="cid:oouLogo" width="40" alt="Olabisi Onabanjo University" style="display:inline-block;vertical-align:middle;background:#fff;border-radius:8px;padding:4px">`) + pic("oouChallenge", "Four coloured paths joining into one arrow") +
-    hero("#0C1A4B", h1("Got a venture idea? OOU wants it.", "#fff") + p("The OOU Entrepreneurship and Innovation Challenge is open to every faculty. Applications close October 4.", "#C9D3F5") + btn("Register your team", REG, "#FFC94D", INK), "24px 40px 44px") +
-    cell(h2("Pick one of four tracks") + cols(["#E3F7EC", ct("Waste-to-Wealth", "Turn waste into a product or service that sells.", INK, INK)], ["#FFF1CC", ct("Digital Agriculture", "Technology for farming and agribusiness.", INK, INK)]).replace("24px 0 0", "24px 0 16px") + cols(["#DDF0FF", ct("Student Employability", "Help students build skills and get hired.", INK, INK)], ["#FFE6DD", ct("Community Health", "Better health access on and around campus.", INK, INK)]).replace("24px 0 0", "0")) +
-    cell(h2("What you get") + p("A team from across faculties, mentorship from the Directorate, help building a prototype, and a chance to test it with real users.")) +
-    cell(h2("Before you ask") + rows([["Do I need a team?", "No. Apply alone and we'll match you."], ["Does the idea have to be finished?", "No. A rough concept is enough to start."]])),
-    `In partnership with Olabisi Onabanjo University, Directorate of Entrepreneurship and Innovation.<br><br>`],
   update: ["App update", () => top("#FF8562", INK, "v1.0.1") + hero("#FF8562", h1("Dark mode is here. So are eight other things.") + p("You asked in the group chats, {{FIRST_NAME}}. It's all in this update.", INK), "36px 40px 28px") + pic("update", "A large switch turned on") +
     cell(h2("New") + rows([["Study Assistant", "Upload your notes and get instant answers and summaries."], ["Marketplace v2", "Seller ratings, saved items and category filters."], ["Dark mode", "Every screen. Switch it on in your profile."]]) + btn("Update the app", DL)) +
     cell(cols(["#F1F4FD", ct("Improved", "Feed loads 3&times; faster on slow connections.<br><br>Notifications grouped by priority.<br><br>Leaderboards reset weekly.")], ["#F1F4FD", ct("Fixed", "Duplicate messages in group chat.<br><br>PDF crashes in Study Hub.<br><br>Photo uploads on some Android phones.")]), { pad: "20px 40px 0" })],
@@ -155,8 +141,8 @@ const doc = (title, body) => `<!doctype html>
   const shots = {};
   for (const [name, [label, body, extra]] of Object.entries(emails)) {
     const html = doc(label, body() + footer(extra));
-    fs.writeFileSync(DRAFTS.includes(name) ? path.join(__dirname, "html", `${name}.html`) : path.join(ROOT, "campaigns", name, "index.html"), html);
-    const view = html.replace(/cid:art-(\w+)/g, (_, n) => data(`public/images/email/${n}.png`)).replace(/cid:unilifeLogo/g, data("public/assets/UniLife.png")).replace(/cid:oouLogo/g, data("public/assets/OOU.png"))
+    fs.writeFileSync(path.join(ROOT, "campaigns", name, "index.html"), html);
+    const view = html.replace(/cid:art-(\w+)/g, (_, n) => data(`public/images/email/${n}.png`)).replace(/cid:unilifeLogo/g, data("public/assets/UniLife.png"))
       .replace(/{{FIRST_NAME}}/g, "Ada").replace(/{{MONTH_NAME}}/g, "February").replace(/{{YEAR}}/g, name === "christmas" ? "2026" : "2027");
     await page.setViewportSize({ width: 600, height: 800 });
     await page.setContent(view, { waitUntil: "networkidle" }); await ok();
@@ -166,7 +152,7 @@ const doc = (title, body) => `<!doctype html>
     if (over > 375) console.log(`${name}: overflows on mobile (${over}px)`);
     if (process.env.MOBILE_DIR) await page.screenshot({ path: path.join(process.env.MOBILE_DIR, `m_${name}.png`), fullPage: true });
   }
-  const columns = [["christmas", "monday", "oouCondolence"], ["newYear", "oouChallenge", "happySunday"], ["newMonth", "update", "examPrep"]];
+  const columns = [["christmas", "monday", "oouCondolence"], ["newYear", "happySunday", "examPrep"], ["newMonth", "update"]];
   await page.setViewportSize({ width: 1560, height: 900 });
   await page.setContent(`<link href="${FONTS}" rel="stylesheet"><body style="margin:0;background:#E9ECF3;color:${INK};padding:56px 60px 60px">
     <div style="display:flex;align-items:center;gap:18px;margin-bottom:44px"><img src="${data("public/assets/UniLife.png")}" style="width:60px;border-radius:15px"><div style="font:800 46px/1 ${HEAD};letter-spacing:-1.2px">UniLife email redesign</div></div>

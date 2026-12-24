@@ -95,13 +95,12 @@ marketing-engine/
 │   ├── christmas/
 │   ├── examPrep/                 # the only one with body imagery
 │   ├── happySunday/
-│   ├── oouChallenge/             # attaches a partner logo on top of UniLife's
 │   └── update/
 │
 ├── public/
 │   ├── assets/                   # logos, attached inline via cid:
 │   │   ├── UniLife.png           #   → cid:unilifeLogo, attached to EVERY send
-│   │   └── OOU.png               #   → cid:oouLogo, oouChallenge only
+│   │   └── OOU.png               #   partner logo, kept for past emails
 │   └── images/                   # body screenshots (examPrep)
 │
 ├── sql/
