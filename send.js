@@ -12,7 +12,7 @@ const {
   ASSETS_DIR,
   AUDIENCE_NAMES,
 } = require("./emailUtils");
-const { readListEmails } = require("./lists");
+const { getListIds, readRetiredUnsubscribes } = require("./lists");
 
 // Labels shown in the interactive picker for audiences that need one.
 // Anything in AUDIENCE_NAMES without an entry here just shows its raw
@@ -226,36 +226,27 @@ async function sendCampaign({
     text: prepareContent(text || htmlToText(html), files, false),
   };
   const from = env("SENDBYTE_FROM");
-  const listIds = env(useSendLog ? "SENDBYTE_LIST_ID" : "SENDBYTE_TEST_LIST_ID")
-    .split(",")
-    .map((id) => id.trim())
-    .filter(Boolean);
-  // SENDBYTE_LIST_ID = "list1id,list2id". Whoever is already on list 1 stays
-  // there; everyone else goes to list 2. Test sends use the single test list.
-  const inList1 = useSendLog ? await readListEmails(listIds[0]) : null;
-  const listIndex = (user) =>
-    !inList1 || inList1.has(user.email.trim().toLowerCase()) ? 0 : 1;
+  const listId = useSendLog ? getListIds().main : env("SENDBYTE_TEST_LIST_ID");
+  const optedOut = useSendLog ? await readRetiredUnsubscribes() : new Set();
 
-  // Fail before anything is sent if a list is missing.
-  const needed = Math.max(...recipients.map(listIndex)) + 1;
-  if (listIds.length < needed) {
-    throw new Error(`Need ${needed} list ids in SENDBYTE_LIST_ID, found ${listIds.length}.`);
-  }
-
-  // 1. Make sure everyone is on their list, and collect their subscriber ids.
+  // 1. Make sure everyone is on the list, and collect their subscriber ids.
   console.log(`\n📇 Syncing ${recipients.length} recipient(s) to SendByte...`);
-  const ready = listIds.map(() => []);
+  const ready = [];
   let notMailable = 0;
   let failed = 0;
   for (const user of recipients) {
-    const n = listIndex(user);
+    if (optedOut.has(user.email.trim().toLowerCase())) {
+      notMailable++;
+      console.log(`  ⏭️  user ${user.id}: unsubscribed on a retired list`);
+      continue;
+    }
     try {
-      const sub = await sendbyte("POST", `/lists/${listIds[n]}/subscribers`, {
+      const sub = await sendbyte("POST", `/lists/${listId}/subscribers`, {
         email: user.email,
         name: user.firstName,
       });
       if (sub.id && !sub.skipped_reason && sub.status === "subscribed") {
-        ready[n].push({ user, subscriberId: sub.id });
+        ready.push({ user, subscriberId: sub.id });
       } else {
         notMailable++;
         console.log(`  ⏭️  user ${user.id || "test"}: ${sub.skipped_reason || sub.status || "no subscriber id"}`);
@@ -269,41 +260,39 @@ async function sendCampaign({
     await sleep(200);
   }
 
-  // 2. One campaign per list, per 1,000 people (SendByte's subscriber_ids limit).
+  // 2. One campaign per 1,000 people (SendByte's subscriber_ids limit).
   let sent = 0;
-  for (const [n, listId] of listIds.entries()) {
-    for (let start = 0; start < ready[n].length; start += 1000) {
-      const batch = ready[n].slice(start, start + 1000);
-      const campaign = await sendbyte("POST", "/campaigns", {
-        name: `${campaignKey || "test"} list${n + 1} ${new Date().toISOString()}`,
-        from,
-        ...email,
+  for (let start = 0; start < ready.length; start += 1000) {
+    const batch = ready.slice(start, start + 1000);
+    const campaign = await sendbyte("POST", "/campaigns", {
+      name: `${campaignKey || "test"} ${new Date().toISOString()}`,
+      from,
+      ...email,
+    });
+    const markSent = async () => {
+      if (!useSendLog) return;
+      for (const { user } of batch) await recordSend(campaignKey, user.id, "sent");
+    };
+    try {
+      await sendbyte("POST", `/campaigns/${campaign.id}/send`, {
+        list_ids: [listId],
+        subscriber_ids: batch.map((r) => r.subscriberId),
       });
-      const markSent = async () => {
-        if (!useSendLog) return;
-        for (const { user } of batch) await recordSend(campaignKey, user.id, "sent");
-      };
-      try {
-        await sendbyte("POST", `/campaigns/${campaign.id}/send`, {
-          list_ids: [listId],
-          subscriber_ids: batch.map((r) => r.subscriberId),
-        });
-      } catch (err) {
-        // The request may have gone through even though we got an error.
-        const check = await sendbyte("GET", `/campaigns/${campaign.id}`).catch(() => null);
-        if (check?.status === "draft") throw err;
-        if (!["sending", "sent"].includes(check?.status)) {
-          await markSent(); // fail closed: never risk a duplicate
-          throw new Error(
-            `Unsure whether campaign ${campaign.id} went out (${err.message}). ` +
-              `Marked as sent; check the SendByte dashboard.`,
-          );
-        }
+    } catch (err) {
+      // The request may have gone through even though we got an error.
+      const check = await sendbyte("GET", `/campaigns/${campaign.id}`).catch(() => null);
+      if (check?.status === "draft") throw err;
+      if (!["sending", "sent"].includes(check?.status)) {
+        await markSent(); // fail closed: never risk a duplicate
+        throw new Error(
+          `Unsure whether campaign ${campaign.id} went out (${err.message}). ` +
+            `Marked as sent; check the SendByte dashboard.`,
+        );
       }
-      await markSent();
-      sent += batch.length;
-      console.log(`  ✅ List ${n + 1}: campaign ${campaign.id} queued for ${batch.length} recipient(s).`);
     }
+    await markSent();
+    sent += batch.length;
+    console.log(`  ✅ Campaign ${campaign.id} queued for ${batch.length} recipient(s).`);
   }
 
   console.log("\n─────────────────────────────────");

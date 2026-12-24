@@ -105,11 +105,20 @@ async function getUsersForAudience(supabase, audience, university, testEmail) {
     );
   }
 
-  const baseQuery = supabase
-    .from("email_audience")
-    .select("id, email, full_name, username");
-  const { data, error } = await applyAudience(baseQuery, university);
-  if (error) throw error;
+  // Supabase returns at most 1,000 rows per request, so read page by page.
+  const data = [];
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    const baseQuery = supabase
+      .from("email_audience")
+      .select("id, email, full_name, username");
+    const { data: rows, error } = await applyAudience(baseQuery, university)
+      .order("id")
+      .range(from, from + pageSize - 1);
+    if (error) throw error;
+    data.push(...rows);
+    if (rows.length < pageSize) break;
+  }
 
   const map = new Map();
   data.forEach((row) => {
