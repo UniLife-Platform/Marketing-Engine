@@ -6,8 +6,8 @@ on:
       audience:
         description: Who to add
         type: choice
-        default: confirmed
-        options: [confirmed, all]
+        default: all
+        options: [all, confirmed]
       apply:
         description: Actually submit (off = count only)
         type: boolean

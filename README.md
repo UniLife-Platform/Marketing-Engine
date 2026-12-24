@@ -95,13 +95,12 @@ marketing-engine/
 │   ├── christmas/
 │   ├── examPrep/                 # the only one with body imagery
 │   ├── happySunday/
-│   ├── oouChallenge/             # attaches a partner logo on top of UniLife's
 │   └── update/
 │
 ├── public/
 │   ├── assets/                   # logos, attached inline via cid:
 │   │   ├── UniLife.png           #   → cid:unilifeLogo, attached to EVERY send
-│   │   └── OOU.png               #   → cid:oouLogo, oouChallenge only
+│   │   └── OOU.png               #   partner logo, kept for past emails
 │   └── images/                   # body screenshots (examPrep)
 │
 ├── sql/
@@ -358,6 +357,19 @@ error partway through a send.
 > it. See [Known gaps](#known-gaps).
 
 ---
+
+### SendByte lists
+
+Campaigns are sent through SendByte using **one list**: the first id in
+`SENDBYTE_LIST_ID`. `send.js` adds any missing recipients to it before sending.
+To add everyone ahead of time, run the **Sync users to SendByte list** workflow
+(it only counts unless you tick `apply`).
+
+Any further ids (`mainListId,oldListId`) are retired lists. Nobody is added to
+them or emailed through them. Keep the id there and keep the list in SendByte:
+unsubscribes are per list, so the old list is how the code knows who opted out.
+
+`SENDBYTE_TEST_LIST_ID` is separate and only used for test emails.
 
 ## Database contract
 

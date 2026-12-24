@@ -105,11 +105,20 @@ async function getUsersForAudience(supabase, audience, university, testEmail) {
     );
   }
 
-  const baseQuery = supabase
-    .from("email_audience")
-    .select("id, email, full_name, username");
-  const { data, error } = await applyAudience(baseQuery, university);
-  if (error) throw error;
+  // Supabase returns at most 1,000 rows per request, so read page by page.
+  const data = [];
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    const baseQuery = supabase
+      .from("email_audience")
+      .select("id, email, full_name, username");
+    const { data: rows, error } = await applyAudience(baseQuery, university)
+      .order("id")
+      .range(from, from + pageSize - 1);
+    if (error) throw error;
+    data.push(...rows);
+    if (rows.length < pageSize) break;
+  }
 
   const map = new Map();
   data.forEach((row) => {
@@ -203,10 +212,13 @@ function personalize(str, firstName) {
 
 function htmlToText(html) {
   return html
+    .replace(/<head[\s\S]*?<\/head>/gi, "")
     .replace(/<style[\s\S]*?<\/style>/gi, "")
     .replace(/<script[\s\S]*?<\/script>/gi, "")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/g, " ")
+    .replace(/&copy;/g, "©")
+    .replace(/&times;/g, "×")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -225,6 +237,13 @@ function getLogoAttachment(filename = "UniLife.png", cid = "unilifeLogo") {
   return { filename, path: logoPath, cid };
 }
 
+// Hero artwork for a campaign: public/images/email/<name>.png, used in the
+// template as cid:art-<name>.
+function getArtAttachment(name) {
+  const filename = `${name}.png`;
+  return { filename, path: path.join(__dirname, "public", "images", "email", filename), cid: `art-${name}` };
+}
+
 module.exports = {
   EMAILS_DIR,
   ASSETS_DIR,
@@ -238,4 +257,5 @@ module.exports = {
   personalize,
   htmlToText,
   getLogoAttachment,
+  getArtAttachment,
 };
