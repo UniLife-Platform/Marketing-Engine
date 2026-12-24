@@ -237,11 +237,17 @@ function getLogoAttachment(filename = "UniLife.png", cid = "unilifeLogo") {
   return { filename, path: logoPath, cid };
 }
 
-// Hero artwork for a campaign: public/images/email/<name>.png, used in the
-// template as cid:art-<name>.
-function getArtAttachment(name) {
-  const filename = `${name}.png`;
-  return { filename, path: path.join(__dirname, "public", "images", "email", filename), cid: `art-${name}` };
+// Plain-text version of a campaign: keeps the paragraphs, the button's link
+// and the unsubscribe link, which htmlToText would drop.
+function campaignText(html) {
+  return html
+    .replace(/<a\b[^>]*href="(https?:[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, "$2: $1")
+    .replace(/<a\b[^>]*href="#"[^>]*>\s*Unsubscribe\s*<\/a>/gi, "Unsubscribe: {{unsubscribe_url}}")
+    .replace(/<head[\s\S]*?<\/head>/gi, "")
+    .split(/<\/(?:p|h1|table)>/i)
+    .map(htmlToText)
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 module.exports = {
@@ -257,5 +263,5 @@ module.exports = {
   personalize,
   htmlToText,
   getLogoAttachment,
-  getArtAttachment,
+  campaignText,
 };
